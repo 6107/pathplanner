@@ -9,6 +9,7 @@ if TYPE_CHECKING:
 
 
 class Event:
+    """Base class for events that occur at a time in a trajectory."""
     _timestamp: float
 
     def __init__(self, timestamp: float):
@@ -20,22 +21,44 @@ class Event:
         self._timestamp = timestamp
 
     def get_timestamp(self) -> float:
+        """Get the event timestamp in seconds."""
         return self._timestamp
 
     def set_timestamp(self, timestamp: float):
+        """
+        Set the event timestamp.
+
+        :param timestamp: Timestamp in seconds
+        """
         self._timestamp = timestamp
 
     def handle_event(self, event_scheduler: 'EventScheduler') -> None:
+        """
+        Run this event.
+
+        :param event_scheduler: The event loop/controller handling the event
+        """
         raise NotImplementedError
 
     def cancel_event(self, event_scheduler: 'EventScheduler') -> None:
+        """
+        Cancel this event.
+
+        :param event_scheduler: The event loop/controller handling the event
+        """
         raise NotImplementedError
 
     def copy_with_time(self, timestamp: float) -> 'Event':
+        """
+        Return a copy of this event at a new time.
+
+        :param timestamp: The new timestamp in seconds
+        """
         raise NotImplementedError
 
 
 class EventScheduler:
+    """Schedules and cancels commands and triggers for trajectory events."""
     _event_commands: dict
     _upcoming_events: List[Event]
 
@@ -118,6 +141,11 @@ class EventScheduler:
 
     @staticmethod
     def get_event_loop() -> EventLoop:
+        """
+        Get the shared event loop used by event triggers.
+
+        :return: The EventLoop
+        """
         return EventScheduler._event_loop
 
     def schedule_command(self, command: Command) -> None:
@@ -154,19 +182,33 @@ class EventScheduler:
 
 
 class EventTrigger(Trigger):
+    """Trigger that is active while a named PathPlanner event is active."""
     _event_conditions: dict[str, bool] = {}
 
     def __init__(self, name: str, event_loop: EventLoop = None):
+        """Create a new instance."""
         super().__init__(event_loop if event_loop is not None else EventScheduler.get_event_loop(),
                          EventTrigger.poll_condition(name))
 
     @staticmethod
     def set_condition(name: str, value: bool) -> None:
+        """
+        Set the active state of a named event trigger.
+
+        :param name: Event name
+        :param value: Whether the event is active
+        """
         EventTrigger._event_conditions[name] = value
 
     @staticmethod
     def poll_condition(name: str) -> Callable[[], bool]:
         # Ensure there is a condition in the map for this name
+        """
+        Get a supplier for the named condition.
+
+        :param name: Condition name
+        :return: Callable returning the condition value
+        """
         if name not in EventTrigger._event_conditions:
             EventTrigger.set_condition(name, False)
 
@@ -174,19 +216,33 @@ class EventTrigger(Trigger):
 
 
 class PointTowardsZoneTrigger(Trigger):
+    """Trigger that is active while the robot is within a named point towards zone."""
     _zone_conditions: dict[str, bool] = {}
 
     def __init__(self, name: str, event_loop: EventLoop = None):
+        """Create a new instance."""
         super().__init__(event_loop if event_loop is not None else EventScheduler.get_event_loop(),
                          PointTowardsZoneTrigger.poll_condition(name))
 
     @staticmethod
     def set_within_zone(name: str, within_zone: bool) -> None:
+        """
+        Set whether the robot is within a named zone.
+
+        :param name: Zone name
+        :param within_zone: True if within the zone
+        """
         PointTowardsZoneTrigger._zone_conditions[name] = within_zone
 
     @staticmethod
     def poll_condition(name: str) -> Callable[[], bool]:
         # Ensure there is a condition in the map for this name
+        """
+        Get a supplier for the named condition.
+
+        :param name: Condition name
+        :return: Callable returning the condition value
+        """
         if name not in PointTowardsZoneTrigger._zone_conditions:
             PointTowardsZoneTrigger.set_within_zone(name, False)
 
@@ -194,6 +250,7 @@ class PointTowardsZoneTrigger(Trigger):
 
 
 class ScheduleCommandEvent(Event):
+    """Event that schedules a command."""
     _command: Command
 
     def __init__(self, timestamp: float, command: Command):
@@ -207,17 +264,33 @@ class ScheduleCommandEvent(Event):
         self._command = command
 
     def handle_event(self, event_scheduler: 'EventScheduler') -> None:
+        """
+        Run this event.
+
+        :param event_scheduler: The event loop/controller handling the event
+        """
         event_scheduler.schedule_command(self._command)
 
     def cancel_event(self, event_scheduler: 'EventScheduler') -> None:
         # Do nothing
+        """
+        Cancel this event.
+
+        :param event_scheduler: The event loop/controller handling the event
+        """
         pass
 
     def copy_with_time(self, timestamp: float) -> Event:
+        """
+        Return a copy of this event at a new time.
+
+        :param timestamp: The new timestamp in seconds
+        """
         return ScheduleCommandEvent(timestamp, self._command)
 
 
 class CancelCommandEvent(Event):
+    """Event that cancels a command."""
     _command: Command
 
     def __init__(self, timestamp: float, command: Command):
@@ -231,17 +304,33 @@ class CancelCommandEvent(Event):
         self._command = command
 
     def handle_event(self, event_scheduler: 'EventScheduler') -> None:
+        """
+        Run this event.
+
+        :param event_scheduler: The event loop/controller handling the event
+        """
         event_scheduler.cancel_command(self._command)
 
     def cancel_event(self, event_scheduler: 'EventScheduler') -> None:
         # Do nothing
+        """
+        Cancel this event.
+
+        :param event_scheduler: The event loop/controller handling the event
+        """
         pass
 
     def copy_with_time(self, timestamp: float) -> Event:
+        """
+        Return a copy of this event at a new time.
+
+        :param timestamp: The new timestamp in seconds
+        """
         return CancelCommandEvent(timestamp, self._command)
 
 
 class TriggerEvent(Event):
+    """Event that sets a named event trigger condition."""
     _name: str
     _active: bool
 
@@ -258,17 +347,33 @@ class TriggerEvent(Event):
         self._active = active
 
     def handle_event(self, event_scheduler: 'EventScheduler') -> None:
+        """
+        Run this event.
+
+        :param event_scheduler: The event loop/controller handling the event
+        """
         EventTrigger.set_condition(self._name, self._active)
 
     def cancel_event(self, event_scheduler: 'EventScheduler') -> None:
+        """
+        Cancel this event.
+
+        :param event_scheduler: The event loop/controller handling the event
+        """
         if not self._active:
             EventTrigger.set_condition(self._name, False)
 
     def copy_with_time(self, timestamp: float) -> Event:
+        """
+        Return a copy of this event at a new time.
+
+        :param timestamp: The new timestamp in seconds
+        """
         return TriggerEvent(timestamp, self._name, self._active)
 
 
 class PointTowardsZoneEvent(Event):
+    """Event that sets a point towards zone condition."""
     _name: str
     _active: bool
 
@@ -285,17 +390,33 @@ class PointTowardsZoneEvent(Event):
         self._active = active
 
     def handle_event(self, event_scheduler: 'EventScheduler') -> None:
+        """
+        Run this event.
+
+        :param event_scheduler: The event loop/controller handling the event
+        """
         PointTowardsZoneTrigger.set_within_zone(self._name, self._active)
 
     def cancel_event(self, event_scheduler: 'EventScheduler') -> None:
+        """
+        Cancel this event.
+
+        :param event_scheduler: The event loop/controller handling the event
+        """
         if not self._active:
             PointTowardsZoneTrigger.set_within_zone(self._name, False)
 
     def copy_with_time(self, timestamp: float) -> Event:
+        """
+        Return a copy of this event at a new time.
+
+        :param timestamp: The new timestamp in seconds
+        """
         return PointTowardsZoneEvent(timestamp, self._name, self._active)
 
 
 class OneShotTriggerEvent(Event):
+    """Event that briefly activates a named event trigger."""
     _name: str
     _reset_command: Command
 
@@ -312,6 +433,11 @@ class OneShotTriggerEvent(Event):
             cmd.run_once(lambda: EventTrigger.set_condition(self._name, False))).ignoring_disable(True)
 
     def handle_event(self, event_scheduler: 'EventScheduler') -> None:
+        """
+        Run this event.
+
+        :param event_scheduler: The event loop/controller handling the event
+        """
         EventTrigger.set_condition(self._name, True)
         # We schedule this command with the main command scheduler so that it is guaranteed to be run
         # in its entirety, since the EventScheduler could cancel this command before it finishes
@@ -319,7 +445,17 @@ class OneShotTriggerEvent(Event):
 
     def cancel_event(self, event_scheduler: 'EventScheduler') -> None:
         # Do nothing
+        """
+        Cancel this event.
+
+        :param event_scheduler: The event loop/controller handling the event
+        """
         pass
 
     def copy_with_time(self, timestamp: float) -> Event:
+        """
+        Return a copy of this event at a new time.
+
+        :param timestamp: The new timestamp in seconds
+        """
         return OneShotTriggerEvent(timestamp, self._name)

@@ -45,6 +45,11 @@ class PathConstraints:
 
     @staticmethod
     def from_json(json_dict: dict) -> PathConstraints:
+        """
+        Create an instance from PathPlanner JSON data.
+
+        :param json_dict: The JSON data
+        """
         max_vel = float(json_dict['maxVelocity'])
         max_accel = float(json_dict['maxAcceleration'])
         max_angular_vel = float(json_dict['maxAngularVelocity'])
@@ -62,6 +67,12 @@ class PathConstraints:
 
     @staticmethod
     def unlimited_constraints(nominal_voltage: float) -> PathConstraints:
+        """
+        Create constraints with no limits.
+
+        :param nominal_voltage: Nominal battery voltage
+        :return: Unlimited PathConstraints
+        """
         return PathConstraints(
             float('inf'),
             float('inf'),
@@ -72,6 +83,7 @@ class PathConstraints:
         )
 
     def __eq__(self, other):
+        """Compare for equality with another object."""
         return (isinstance(other, PathConstraints)
                 and other.max_velocity_mps == self.max_velocity_mps
                 and other.max_acceleration_mps_sq == self.max_acceleration_mps_sq
@@ -95,12 +107,18 @@ class GoalEndState:
 
     @staticmethod
     def from_json(json_dict: dict) -> GoalEndState:
+        """
+        Create an instance from PathPlanner JSON data.
+
+        :param json_dict: The JSON data
+        """
         vel = float(json_dict['velocity'])
         deg = float(json_dict['rotation'])
 
         return GoalEndState(vel, Rotation2d.from_degrees(deg))
 
     def __eq__(self, other):
+        """Compare for equality with another object."""
         return (isinstance(other, GoalEndState)
                 and other.velocity == self.velocity
                 and other.rotation == self.rotation)
@@ -120,12 +138,18 @@ class IdealStartingState:
 
     @staticmethod
     def from_json(json_dict: dict) -> IdealStartingState:
+        """
+        Create an instance from PathPlanner JSON data.
+
+        :param json_dict: The JSON data
+        """
         vel = float(json_dict['velocity'])
         deg = float(json_dict['rotation'])
 
         return IdealStartingState(vel, Rotation2d.from_degrees(deg))
 
     def __eq__(self, other):
+        """Compare for equality with another object."""
         return (isinstance(other, IdealStartingState)
                 and other.velocity == self.velocity
                 and other.rotation == self.rotation)
@@ -147,6 +171,11 @@ class ConstraintsZone:
 
     @staticmethod
     def from_json(json_dict: dict) -> ConstraintsZone:
+        """
+        Create an instance from PathPlanner JSON data.
+
+        :param json_dict: The JSON data
+        """
         min_pos = float(json_dict['minWaypointRelativePos'])
         max_pos = float(json_dict['maxWaypointRelativePos'])
         constraints = PathConstraints.from_json(json_dict['constraints'])
@@ -154,6 +183,7 @@ class ConstraintsZone:
         return ConstraintsZone(min_pos, max_pos, constraints)
 
     def __eq__(self, other):
+        """Compare for equality with another object."""
         return (isinstance(other, ConstraintsZone)
                 and other.min_waypoint_pos == self.min_waypoint_pos
                 and other.max_waypoint_pos == self.max_waypoint_pos
@@ -174,12 +204,18 @@ class RotationTarget:
 
     @staticmethod
     def from_json(json_dict: dict) -> RotationTarget:
+        """
+        Create an instance from PathPlanner JSON data.
+
+        :param json_dict: The JSON data
+        """
         pos = float(json_dict['waypointRelativePos'])
         deg = float(json_dict['rotationDegrees'])
 
         return RotationTarget(pos, Rotation2d.from_degrees(deg))
 
     def __eq__(self, other):
+        """Compare for equality with another object."""
         return (isinstance(other, RotationTarget)
                 and other.waypoint_relative_position == self.waypoint_relative_position
                 and other.target == self.target)
@@ -206,6 +242,11 @@ class PointTowardsZone:
 
     @staticmethod
     def from_json(json_dict: dict) -> PointTowardsZone:
+        """
+        Create an instance from PathPlanner JSON data.
+
+        :param json_dict: The JSON data
+        """
         name = str(json_dict['name'])
         target_pos = translation2d_from_json(json_dict['fieldPosition'])
         min_pos = float(json_dict['minWaypointRelativePos'])
@@ -244,6 +285,11 @@ class EventMarker:
 
     @staticmethod
     def from_json(json_dict: dict) -> EventMarker:
+        """
+        Create an instance from PathPlanner JSON data.
+
+        :param json_dict: The JSON data
+        """
         name = str(json_dict['name'])
         pos = float(json_dict['waypointRelativePos'])
         end_pos = -1.0
@@ -257,6 +303,7 @@ class EventMarker:
         return EventMarker(name, pos, end_pos, command)
 
     def __eq__(self, other):
+        """Compare for equality with another object."""
         return (isinstance(other, EventMarker)
                 and other.trigger_name == self.trigger_name
                 and other.waypoint_relative_pos == self.waypoint_relative_pos
@@ -282,6 +329,11 @@ class PathPoint:
     waypoint_relative_pos: float = 0.0
 
     def flip(self) -> PathPoint:
+        """
+        Flip this object for the other alliance.
+
+        :return: The flipped copy
+        """
         flipped = PathPoint(FlippingUtil.flip_field_position(self.position))
         flipped.distance_along_path = self.distance_along_path
         flipped.max_v = self.max_v
@@ -293,6 +345,7 @@ class PathPoint:
         return flipped
 
     def __eq__(self, other):
+        """Compare for equality with another object."""
         return (isinstance(other, PathPoint)
                 and other.position == self.position
                 and other.holonomic_rotation == self.rotation_target
@@ -303,6 +356,7 @@ class PathPoint:
 
 @dataclass(frozen=True)
 class Waypoint:
+    """Bezier waypoint with previous/next control points and an anchor."""
     prev_control: Union[Translation2d, None]
     anchor: Translation2d
     next_control: Union[Translation2d, None]
@@ -360,6 +414,7 @@ class Waypoint:
 
 
 class PathPlannerPath:
+    """A PathPlanner path defined by waypoints, constraints, events and goal states."""
     _waypoints: List[Waypoint]
     _rotation_targets: List[RotationTarget]
     _point_towards_zones: List[PointTowardsZone]
@@ -515,6 +570,7 @@ class PathPlannerPath:
 
     @staticmethod
     def _load_choreo_trajectory_into_cache(trajectory_name: str) -> None:
+        """Internal: load choreo trajectory into cache."""
         file_path = os.path.join(get_deploy_directory(), 'choreo', trajectory_name + '.traj')
 
         with open(file_path, 'r') as f:
@@ -848,6 +904,7 @@ class PathPlannerPath:
 
     @staticmethod
     def _mirror_translation(translation: Translation2d) -> Translation2d:
+        """Internal: mirror translation."""
         return Translation2d(translation.x, FlippingUtil.field_size_y - translation.y)
 
     def mirror_path(self) -> PathPlannerPath:
@@ -1028,6 +1085,7 @@ class PathPlannerPath:
         return self._constraint_zones
 
     def _constraints_for_waypoint_pos(self, pos: float) -> PathConstraints:
+        """Internal: constraints for waypoint pos."""
         for z in self._constraint_zones:
             if z.min_waypoint_pos <= pos <= z.max_waypoint_pos:
                 return z.constraints
@@ -1039,12 +1097,14 @@ class PathPlannerPath:
         return self._global_constraints
 
     def _point_zone_for_waypoint_pos(self, pos: float) -> Union[PointTowardsZone, None]:
+        """Internal: point zone for waypoint pos."""
         for z in self._point_towards_zones:
             if z.min_waypoint_relative_pos <= pos <= z.max_waypoint_relative_pos:
                 return z
         return None
 
     def _sample_path(self, waypoint_relative_pos: float) -> Translation2d:
+        """Internal: sample path."""
         pos = min(max(waypoint_relative_pos, 0.0), len(self._waypoints) - 1)
 
         i = int(pos)
@@ -1061,6 +1121,7 @@ class PathPlannerPath:
 
     @staticmethod
     def _from_json(path_json: dict) -> PathPlannerPath:
+        """Internal: from json."""
         waypoints = [Waypoint.from_json(w) for w in path_json['waypoints']]
         global_constraints = PathConstraints.from_json(path_json['globalConstraints'])
         goal_end_state = GoalEndState.from_json(path_json['goalEndState'])
@@ -1077,12 +1138,14 @@ class PathPlannerPath:
 
     @staticmethod
     def _point_from_json(point_json: dict) -> Translation2d:
+        """Internal: point from json."""
         x = float(point_json['x'])
         y = float(point_json['y'])
 
         return Translation2d(x, y)
 
     def _create_path(self) -> List[PathPoint]:
+        """Internal: create path."""
         if len(self._waypoints) < 2:
             raise ValueError('A path must have at least 2 waypoints')
 
@@ -1255,6 +1318,7 @@ class PathPlannerPath:
         return points
 
     def _precalc_values(self) -> None:
+        """Internal: precalc values."""
         if self.num_points() > 0:
             for i in range(self.num_points()):
                 point = self.get_point(i)
@@ -1278,6 +1342,7 @@ class PathPlannerPath:
             self.get_point(self.num_points() - 1).max_v = self._goal_end_state.velocity
 
     def _get_curve_radius_at_point(self, index: int) -> float:
+        """Internal: get curve radius at point."""
         if self.num_points() < 3:
             return float('inf')
 

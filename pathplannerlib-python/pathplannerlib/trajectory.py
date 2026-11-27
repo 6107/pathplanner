@@ -15,17 +15,20 @@ if TYPE_CHECKING:
 
 @dataclass
 class SwerveModuleTrajectoryState(SwerveModuleVelocity):
+    """Swerve module state within a trajectory, including field-relative data."""
     field_angle: Rotation2d = field(default_factory=Rotation2d)
     field_pos: Translation2d = field(default_factory=Translation2d)
 
     delta_pos: float = 0.0
 
     def __init__(self):
+        """Create a new instance."""
         super().__init__()
 
 
 @dataclass
 class PathPlannerTrajectoryState:
+    """State of the robot at one point in a trajectory."""
     time_seconds: float = 0.0
     field_speeds: ChassisVelocities = field(default_factory=ChassisVelocities)
     pose: Pose2d = field(default_factory=Pose2d)
@@ -151,6 +154,7 @@ class PathPlannerTrajectoryState:
 
 
 class PathPlannerTrajectory:
+    """Time-parameterized trajectory generated from a path and robot config."""
     _states: List[PathPlannerTrajectoryState]
     _events: List[Event]
 
@@ -394,6 +398,7 @@ class PathPlannerTrajectory:
 
 
 def _get_next_rotation_target_idx(path: PathPlannerPath, starting_index: int) -> int:
+    """Internal: get next rotation target idx."""
     idx = path.num_points() - 1
 
     for i in range(starting_index, path.num_points() - 1):
@@ -405,12 +410,14 @@ def _get_next_rotation_target_idx(path: PathPlannerPath, starting_index: int) ->
 
 
 def _cosine_interpolate(start: Rotation2d, end: Rotation2d, t: float) -> Rotation2d:
+    """Internal: cosine interpolate."""
     t2 = (1.0 - math.cos(t * math.pi)) / 2.0
     return rotation_lerp(start, end, t2)
 
 
 def _desaturate_wheel_velocities(module_states: List[SwerveModuleVelocity], desired_speeds: ChassisVelocities,
                            max_module_speed_mps: float, max_translation_speed: float, max_rotation_speed: float):
+    """Internal: desaturate wheel velocities."""
     real_max_speed = 0.0
     for s in module_states:
         real_max_speed = max(real_max_speed, abs(s.velocity))
@@ -438,6 +445,7 @@ def _desaturate_wheel_velocities(module_states: List[SwerveModuleVelocity], desi
 
 def _generate_states(states: List[PathPlannerTrajectoryState], path: PathPlannerPath, starting_rotation: Rotation2d,
                     config: RobotConfig):
+    """Internal: generate states."""
     prev_rotation_target_idx = 0
     prev_rotation_target_rot = starting_rotation
     next_rotation_target_idx = _get_next_rotation_target_idx(path, 0)
@@ -510,6 +518,7 @@ def _generate_states(states: List[PathPlannerTrajectoryState], path: PathPlanner
 
 
 def _forward_accel_pass(states: List[PathPlannerTrajectoryState], config: RobotConfig):
+    """Internal: forward accel pass."""
     for i in range(1, len(states) - 1):
         prev_state = states[i - 1]
         state = states[i]
@@ -614,6 +623,7 @@ def _forward_accel_pass(states: List[PathPlannerTrajectoryState], config: RobotC
 
 
 def _reverse_accel_pass(states: List[PathPlannerTrajectoryState], config: RobotConfig):
+    """Internal: reverse accel pass."""
     for i in range(len(states) - 2, 0, -1):
         state = states[i]
         next_state = states[i + 1]

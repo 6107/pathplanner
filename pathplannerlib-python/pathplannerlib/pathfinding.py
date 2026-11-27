@@ -6,6 +6,7 @@ from .pathfinders import LocalADStar, Pathfinder
 
 
 class Pathfinding:
+    """Static interface for pathfinding to poses and paths."""
     _pathfinder: Pathfinder = None
 
     @staticmethod

@@ -29,6 +29,7 @@ class PIDConstants:
 
 
 class ModuleConfig:
+    """Configuration of a single swerve/differential drive module."""
     wheel_radius_meters: float
     max_drive_velocity_mps: float
     wheel_cof: float
@@ -63,6 +64,7 @@ class ModuleConfig:
 
 
 class RobotConfig:
+    """Physical configuration of the robot used for trajectory generation."""
     mass_kg: float
     MOI: float
     module_config: ModuleConfig

@@ -21,6 +21,7 @@ import hal
 
 
 class NamedCommands:
+    """Registry of named commands that can be referenced from PathPlanner paths and autos."""
     _named_commands: dict = {}
 
     @staticmethod
@@ -61,6 +62,7 @@ class NamedCommands:
 
 
 class CommandUtil:
+    """Utilities for building commands from PathPlanner auto/path JSON."""
     @staticmethod
     def wrapped_event_command(event_command: Command) -> Command:
         """
@@ -111,6 +113,7 @@ class CommandUtil:
 
     @staticmethod
     def _wait_command_from_data(data_json: dict) -> Command:
+        """Internal: wait command from data."""
         wait_json = data_json['waitTime']
         if wait_json is dict:
             # Choreo expression
@@ -120,11 +123,13 @@ class CommandUtil:
 
     @staticmethod
     def _named_command_from_data(data_json: dict) -> Command:
+        """Internal: named command from data."""
         name = str(data_json['name'])
         return NamedCommands.get_command(name)
 
     @staticmethod
     def _path_command_from_data(data_json: dict, load_choreo_paths: bool, mirror: bool) -> Command:
+        """Internal: path command from data."""
         path_name = str(data_json['pathName'])
 
         path = PathPlannerPath.from_choreo_trajectory(path_name) if load_choreo_paths else PathPlannerPath.from_path_file(path_name)
@@ -134,26 +139,31 @@ class CommandUtil:
 
     @staticmethod
     def _sequential_group_from_data(data_json: dict, load_choreo_paths: bool, mirror: bool) -> Command:
+        """Internal: sequential group from data."""
         commands = [CommandUtil.command_from_json(cmd_json, load_choreo_paths, mirror) for cmd_json in data_json['commands']]
         return cmd.sequence(*commands)
 
     @staticmethod
     def _parallel_group_from_data(data_json: dict, load_choreo_paths: bool, mirror: bool) -> Command:
+        """Internal: parallel group from data."""
         commands = [CommandUtil.command_from_json(cmd_json, load_choreo_paths, mirror) for cmd_json in data_json['commands']]
         return cmd.parallel(*commands)
 
     @staticmethod
     def _race_group_from_data(data_json: dict, load_choreo_paths: bool, mirror: bool) -> Command:
+        """Internal: race group from data."""
         commands = [CommandUtil.command_from_json(cmd_json, load_choreo_paths, mirror) for cmd_json in data_json['commands']]
         return cmd.race(*commands)
 
     @staticmethod
     def _deadline_group_from_data(data_json: dict, load_choreo_paths: bool, mirror: bool) -> Command:
+        """Internal: deadline group from data."""
         commands = [CommandUtil.command_from_json(cmd_json, load_choreo_paths, mirror) for cmd_json in data_json['commands']]
         return cmd.deadline(*commands)
 
 
 class PathPlannerAuto(Command):
+    """Command that runs an auto created in the PathPlanner GUI, including its event triggers."""
     _auto_command: Command
     _starting_pose: Pose2d
 
@@ -202,6 +212,7 @@ class PathPlannerAuto(Command):
         hal.report_usage("PathPlanner/PathPlannerAuto", PathPlannerAuto._instances, "")
 
     def _init_from_json(self, auto_json: dict, mirror: bool):
+        """Internal: init from json."""
         command_json = auto_json['command']
         choreo_auto = 'choreoAuto' in auto_json and bool(auto_json['choreoAuto'])
         command = CommandUtil.command_from_json(command_json, choreo_auto, mirror)
@@ -226,6 +237,7 @@ class PathPlannerAuto(Command):
 
     @staticmethod
     def _paths_from_command_json(command_json: dict, choreo_paths: bool) -> List[PathPlannerPath]:
+        """Internal: paths from command json."""
         paths = []
 
         cmd_type = str(command_json['type'])
@@ -259,6 +271,7 @@ class PathPlannerAuto(Command):
             return PathPlannerAuto._paths_from_command_json(auto_json['command'], choreo_auto)
 
     def initialize(self):
+        """Called when the command is scheduled."""
         self._auto_command.initialize()
         self.timer.restart()
 
@@ -266,14 +279,21 @@ class PathPlannerAuto(Command):
         self._auto_loop.poll()
 
     def execute(self):
+        """Called every loop while the command is scheduled."""
         self._auto_command.execute()
 
         self._auto_loop.poll()
 
     def is_finished(self) -> bool:
+        """Return True when the command has completed."""
         return self._auto_command.is_finished()
 
     def end(self, interrupted: bool):
+        """
+        Called when the command ends.
+
+        :param interrupted: True if the command was interrupted
+        """
         self._auto_command.end(interrupted)
         self.timer.stop()
 
@@ -371,6 +391,7 @@ class PathPlannerAuto(Command):
         red_field_position = FlippingUtil.flip_field_position(blue_field_position)
 
         def near_field_pos_flipped_condition() -> bool:
+            """Condition true when near a field position, flipped for the red alliance."""
             if AutoBuilder.should_flip():
                 return AutoBuilder.get_current_pose().translation().distance(red_field_position) <= tolerance_meters
             else:
@@ -394,6 +415,7 @@ class PathPlannerAuto(Command):
                 'Minimum bounding box position must have X and Y coordinates less than the maximum bounding box position')
 
         def in_field_area_condition() -> bool:
+            """Condition true when inside a field area."""
             current_pose = AutoBuilder.get_current_pose()
             return bounding_box_min.x >= current_pose.x <= bounding_box_max.x and bounding_box_min.y >= current_pose.y <= bounding_box_max.y
 
@@ -420,6 +442,7 @@ class PathPlannerAuto(Command):
         red_bounding_box_max = FlippingUtil.flip_field_position(blue_bounding_box_max)
 
         def in_field_area_flipped_condition() -> bool:
+            """Condition true when inside a field area, flipped for the red alliance."""
             current_pose = AutoBuilder.get_current_pose()
             if AutoBuilder.should_flip():
                 return red_bounding_box_min.x >= current_pose.x <= red_bounding_box_max.x and red_bounding_box_min.y >= current_pose.y <= red_bounding_box_max.y
@@ -430,6 +453,7 @@ class PathPlannerAuto(Command):
 
 
 class AutoBuilder:
+    """Static helpers for configuring and building path following and pathfinding commands."""
     _configured: bool = False
 
     _path_following_command_builder: Callable[[PathPlannerPath], Command] = None

@@ -13,6 +13,7 @@ from typing import Callable
 
 @dataclass
 class SwerveSetpoint:
+    """Swerve setpoint holding chassis velocities, module velocities and feedforwards."""
     robot_relative_speeds: ChassisVelocities
     module_states: list[SwerveModuleVelocity]
     feedforwards: DriveFeedforwards
@@ -370,6 +371,7 @@ class SwerveSetpointGenerator:
 
     @staticmethod
     def _unwrap_angle(ref: float, angle: float) -> float:
+        """Internal: unwrap angle."""
         diff = angle - ref
         if diff > math.pi:
             return angle - 2.0 * math.pi
@@ -389,6 +391,7 @@ class SwerveSetpointGenerator:
             theta_1: float,
             max_deviation: float
     ) -> float:
+        """Internal: find steering max s."""
         theta_1 = cls._unwrap_angle(theta_0, theta_1)
         diff = theta_1 - theta_0
         if math.fabs(diff) <= max_deviation:
@@ -446,6 +449,7 @@ class SwerveSetpointGenerator:
         #   0 = (l_0 + l_1 - 2p)s^2 + 2(p - l_0)s + (l_0 - T^2),
         # with which we can solve for s using the quadratic formula.
 
+        """Internal: find drive max s."""
         l_0 = x_0 * x_0 + y_0 * y_0
         l_1 = x_1 * x_1 + y_1 * y_1
         sqrt_l_0 = math.sqrt(l_0)
@@ -464,6 +468,7 @@ class SwerveSetpointGenerator:
         root = math.sqrt(b * b - 4 * a * c)
 
         def is_valid_s(s):
+            """Is valid s."""
             return math.isfinite(s) and s >= 0 and s <= 1
 
         # Check if either of the solutions are valid
@@ -489,6 +494,7 @@ class SwerveSetpointGenerator:
             b: float,
             epsilon: float = _k_epsilon
     ) -> bool:
+        """Internal: epsilon equals."""
         return (a - epsilon <= b) and (a + epsilon >= b)
 
     @classmethod
@@ -498,6 +504,7 @@ class SwerveSetpointGenerator:
             b: ChassisVelocities,
             epsilon: float = _k_epsilon
     ) -> bool:
+        """Internal: epsilon equals speeds."""
         return (
                 cls._epsilon_equals(a.vx, b.vx, epsilon)
                 and cls._epsilon_equals(a.vy, b.vy, epsilon)
@@ -506,6 +513,7 @@ class SwerveSetpointGenerator:
 
     @staticmethod
     def _signum(x: float) -> float:
+        """Internal: signum."""
         if x > 0.0:
             return 1.0
         elif x < 0.0:

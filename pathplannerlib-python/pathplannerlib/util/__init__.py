@@ -18,18 +18,26 @@ def angle_or_zero(translation: Translation2d) -> Rotation2d:
 
 
 def translation2d_from_json(translation_json: dict) -> Translation2d:
+    """
+    Create a Translation2d from JSON with x and y keys.
+
+    :param translation_json: JSON dictionary
+    :return: The Translation2d
+    """
     x = float(translation_json['x'])
     y = float(translation_json['y'])
     return Translation2d(x, y)
 
 
 class FieldSymmetry(Enum):
+    """Symmetry type of the field used when flipping poses."""
     kRotational = 1
     kMirrored = 2
 
 
 @dataclass(frozen=True)
 class DriveFeedforwards:
+    """Feedforward values for each drive module."""
     accelerations_mps: List[float] = field(default_factory=list)
     forces_newtons: List[float] = field(default_factory=list)
     torque_currents_amps: List[float] = field(default_factory=list)
@@ -53,6 +61,13 @@ class DriveFeedforwards:
         )
 
     def interpolate(self, end_val: 'DriveFeedforwards', t: float) -> 'DriveFeedforwards':
+        """
+        Linearly interpolate between feedforwards.
+
+        :param end_val: Ending feedforwards
+        :param t: Interpolation fraction [0, 1]
+        :return: Interpolated feedforwards
+        """
         return DriveFeedforwards(
             DriveFeedforwards._interpolate_list(self.accelerations_mps, end_val.accelerations_mps, t),
             DriveFeedforwards._interpolate_list(self.forces_newtons, end_val.forces_newtons, t),
@@ -93,10 +108,12 @@ class DriveFeedforwards:
 
     @staticmethod
     def _interpolate_list(a: List[float], b: List[float], t: float) -> List[float]:
+        """Internal: interpolate list."""
         return [float_lerp(a[i], b[i], t) for i in range(len(a))]
 
 
 class FlippingUtil:
+    """Utilities for flipping poses and values between alliances."""
     symmetry_type: FieldSymmetry = FieldSymmetry.kRotational
     field_size_x: float = 16.54
     field_size_y: float = 8.07 # Feet to meters
@@ -298,6 +315,13 @@ def calculate_radius(a: Translation2d, b: Translation2d, c: Translation2d) -> fl
 
 
 def decimal_range(start: float, stop: float, increment: float):
+    """
+    Generate floats from start (inclusive) to stop (exclusive).
+
+    :param start: Start value
+    :param stop: Stop value
+    :param increment: Step size
+    """
     while start < stop and not math.isclose(start, stop):
         yield start
         start += increment

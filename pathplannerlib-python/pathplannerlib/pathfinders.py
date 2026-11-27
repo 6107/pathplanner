@@ -15,6 +15,7 @@ import json
 
 
 class Pathfinder:
+    """Interface for pathfinding implementations."""
     def is_new_path_available(self) -> bool:
         """
         Get if a new path has been calculated since the last time a path was retrieved
@@ -63,16 +64,25 @@ class Pathfinder:
 
 @dataclass(frozen=True)
 class GridPosition:
+    """Node position in the pathfinding navigation grid."""
     x: int
     y: int
 
     def __eq__(self, other):
+        """Compare for equality with another object."""
         return isinstance(other, GridPosition) and other.x == self.x and other.y == self.y
 
     def __hash__(self):
+        """Hash for use in sets and dictionaries."""
         return self.x * 1000 + self.y
 
     def compare_to(self, o: GridPosition) -> int:
+        """
+        Compare to another grid position (-1, 0, 1).
+
+        :param o: The other position
+        :return: Comparison result
+        """
         if self.x == o.x:
             if self.y == o.y:
                 return 0
@@ -81,6 +91,7 @@ class GridPosition:
 
 
 class LocalADStar(Pathfinder):
+    """Local AD* pathfinder running in a background thread."""
     _SMOOTHING_ANCHOR_PCT: float = 0.8
     _SMOOTHING_CONTROL_PCT: float = 0.33
     _EPS: float = 2.5
@@ -122,6 +133,7 @@ class LocalADStar(Pathfinder):
     _current_path_full: List[GridPosition] = []
 
     def __init__(self):
+        """Create a new instance."""
         self._planning_thread = Thread(target=self._run_thread, daemon=True)
 
         self._request_start = GridPosition(0, 0)
@@ -279,6 +291,7 @@ class LocalADStar(Pathfinder):
             self.set_goal_position(self._request_real_goal_pos)
 
     def _run_thread(self) -> None:
+        """Internal: run thread."""
         while True:
             try:
                 self._request_lock.acquire()
@@ -314,6 +327,7 @@ class LocalADStar(Pathfinder):
 
     def _do_work(self, needs_reset: bool, do_minor: bool, do_major: bool, s_start: GridPosition, s_goal: GridPosition,
                 real_start_pos: Translation2d, real_goal_pos: Translation2d, obstacles: Set[GridPosition]) -> None:
+        """Internal: do work."""
         if needs_reset:
             self._reset(s_start, s_goal)
 
@@ -351,6 +365,7 @@ class LocalADStar(Pathfinder):
 
     def _extract_path(self, s_start: GridPosition, s_goal: GridPosition, obstacles: Set[GridPosition]) -> List[
         GridPosition]:
+        """Internal: extract path."""
         if s_goal == s_start:
             return []
 
@@ -378,6 +393,7 @@ class LocalADStar(Pathfinder):
 
     def _create_waypoints(self, path: List[GridPosition], real_start_pos: Translation2d,
                          real_goal_pos: Translation2d, obstacles: Set[GridPosition]) -> List[Waypoint]:
+        """Internal: create waypoints."""
         if len(path) == 0:
             return []
 
@@ -418,6 +434,7 @@ class LocalADStar(Pathfinder):
         return PathPlannerPath.waypoints_from_poses(path_poses)
 
     def _find_closest_non_obstacle(self, pos: GridPosition, obstacles: Set[GridPosition]) -> Union[GridPosition, None]:
+        """Internal: find closest non obstacle."""
         if pos not in obstacles:
             return pos
 
@@ -437,6 +454,7 @@ class LocalADStar(Pathfinder):
         return None
 
     def _walkable(self, s1: GridPosition, s2: GridPosition, obstacles: Set[GridPosition]) -> bool:
+        """Internal: walkable."""
         x0 = s1.x
         y0 = s1.y
         x1 = s2.x
@@ -475,6 +493,7 @@ class LocalADStar(Pathfinder):
         return True
 
     def _reset(self, s_start: GridPosition, s_goal: GridPosition) -> None:
+        """Internal: reset."""
         self._g.clear()
         self._rhs.clear()
         self._open.clear()
@@ -493,6 +512,7 @@ class LocalADStar(Pathfinder):
         self._open[s_goal] = self._key(s_goal, s_start)
 
     def _compute_or_improve_path(self, s_start: GridPosition, s_goal: GridPosition, obstacles: Set[GridPosition]) -> None:
+        """Internal: compute or improve path."""
         while True:
             sv = self._top_key()
 
@@ -521,6 +541,7 @@ class LocalADStar(Pathfinder):
 
     def _update_state(self, s: GridPosition, s_start: GridPosition, s_goal: GridPosition,
                      obstacles: Set[GridPosition]) -> None:
+        """Internal: update state."""
         if s != s_goal:
             self._rhs[s] = float('inf')
 
@@ -537,11 +558,13 @@ class LocalADStar(Pathfinder):
                 self._incons[s] = (0.0, 0.0)
 
     def _cost(self, s_start: GridPosition, s_goal: GridPosition, obstacles: Set[GridPosition]) -> float:
+        """Internal: cost."""
         if self._is_collision(s_start, s_goal, obstacles):
             return float('inf')
         return self._heuristic(s_start, s_goal)
 
     def _is_collision(self, s_start: GridPosition, s_end: GridPosition, obstacles: Set[GridPosition]) -> bool:
+        """Internal: is collision."""
         if s_start in obstacles or s_end in obstacles:
             return True
 
@@ -556,6 +579,7 @@ class LocalADStar(Pathfinder):
         return False
 
     def _get_open_neighbors(self, s: GridPosition, obstacles: Set[GridPosition]) -> List[GridPosition]:
+        """Internal: get open neighbors."""
         ret = []
 
         for x_move in range(-1, 2):
@@ -566,6 +590,7 @@ class LocalADStar(Pathfinder):
         return ret
 
     def _get_all_neighbors(self, s: GridPosition) -> List[GridPosition]:
+        """Internal: get all neighbors."""
         ret = []
 
         for x_move in range(-1, 2):
@@ -576,12 +601,14 @@ class LocalADStar(Pathfinder):
         return ret
 
     def _key(self, s: GridPosition, s_start: GridPosition) -> Tuple[float, float]:
+        """Internal: key."""
         if self._g[s] > self._rhs[s]:
             return self._rhs[s] + self._eps * self._heuristic(s_start, s), self._rhs[s]
         else:
             return self._g[s] + self._heuristic(s_start, s), self._g[s]
 
     def _top_key(self) -> Union[Tuple[GridPosition, Tuple[float, float]], None]:
+        """Internal: top key."""
         min_key = None
         for k, v in self._open.items():
             if min_key is None or self._compare_pair(v, self._open[min_key]) < 0:
@@ -593,9 +620,11 @@ class LocalADStar(Pathfinder):
         return min_key, self._open[min_key]
 
     def _heuristic(self, s_start: GridPosition, s_goal: GridPosition) -> float:
+        """Internal: heuristic."""
         return math.hypot(s_goal.x - s_start.x, s_goal.y - s_start.y)
 
     def _compare_pair(self, a: Tuple[float, float], b: Tuple[float, float]) -> int:
+        """Internal: compare pair."""
         if a[0] == b[0]:
             if a[1] == b[1]:
                 return 0
@@ -605,11 +634,13 @@ class LocalADStar(Pathfinder):
             return -1 if a[0] < b[0] else 1
 
     def _get_grid_pos(self, pos: Translation2d) -> GridPosition:
+        """Internal: get grid pos."""
         x = math.floor(pos.x / self._node_size)
         y = math.floor(pos.y / self._node_size)
 
         return GridPosition(x, y)
 
     def _grid_pos_to_translation2d(self, pos: GridPosition) -> Translation2d:
+        """Internal: grid pos to translation2d."""
         return Translation2d((pos.x * self._node_size) + (self._node_size / 2.0),
                              (pos.y * self._node_size) + (self._node_size / 2.0))

@@ -8,6 +8,7 @@ import math
 
 
 class PathFollowingController:
+    """Interface for controllers that turn trajectory states into robot-relative velocities."""
     def calculate_robot_relative_speeds(self, current_pose: Pose2d,
                                      target_state: PathPlannerTrajectoryState) -> ChassisVelocities:
         """
@@ -46,6 +47,7 @@ class PathFollowingController:
 
 
 class PPHolonomicDriveController(PathFollowingController):
+    """Holonomic path following controller using PID for x, y and rotation."""
     _x_controller: PIDController
     _y_controller: PIDController
     _rotation_controller: PIDController
@@ -245,6 +247,7 @@ class PPHolonomicDriveController(PathFollowingController):
 
 
 class PPLTVController(PathFollowingController, LTVUnicycleController):
+    """Differential-drive path following controller based on wpimath.LTVUnicycleController."""
     _last_error: float = 0.0
 
     def __init__(self, *args, **kwargs):

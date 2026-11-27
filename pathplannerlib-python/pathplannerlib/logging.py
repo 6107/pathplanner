@@ -4,6 +4,7 @@ from .path import PathPlannerPath
 
 
 class PathPlannerLogging:
+    """Callbacks for logging the current pose, target pose and active path."""
     _log_current_pose: Callable[[Pose2d], None] = None
     _log_target_pose: Callable[[Pose2d], None] = None
     _log_active_path: Callable[[List[Pose2d]], None] = None

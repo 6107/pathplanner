@@ -20,6 +20,7 @@ import hal
 
 
 class FollowPathCommand(Command):
+    """Command that follows a PathPlannerPath using a path following controller."""
     _original_path: PathPlannerPath
     _pose_supplier: Callable[[], Pose2d]
     _speeds_supplier: Callable[[], ChassisVelocities]
@@ -85,6 +86,7 @@ class FollowPathCommand(Command):
             self._trajectory = ideal_trajectory
 
     def initialize(self):
+        """Called when the command is scheduled."""
         FollowPathCommand.current_path_name = self._original_path.name
         if self._should_flip_path() and not self._original_path.prevent_flipping:
             self._path = self._original_path.flip_path()
@@ -123,6 +125,7 @@ class FollowPathCommand(Command):
         self._timer.start()
 
     def execute(self):
+        """Called every loop while the command is scheduled."""
         current_time = self._timer.get()
         target_state = self._trajectory.sample(current_time)
         if not self._controller.is_holonomic() and self._path.is_reversed():
@@ -148,10 +151,16 @@ class FollowPathCommand(Command):
         self._event_scheduler.execute(current_time)
 
     def is_finished(self) -> bool:
+        """Return True when the command has completed."""
         total_time = self._trajectory.get_total_time_seconds()
         return self._timer.has_elapsed(total_time) or not math.isfinite(total_time)
 
     def end(self, interrupted: bool):
+        """
+        Called when the command ends.
+
+        :param interrupted: True if the command was interrupted
+        """
         self._timer.stop()
         FollowPathCommand.current_path_name = ''
 
@@ -166,6 +175,7 @@ class FollowPathCommand(Command):
 
 
 class PathfindingCommand(Command):
+    """Command that pathfinds to a target pose or path start and then drives there."""
     _timer: Timer = Timer()
     _target_path: Union[PathPlannerPath, None]
     _target_pose: Pose2d
@@ -257,6 +267,7 @@ class PathfindingCommand(Command):
         hal.report_usage("PathPlanner/PathfindingCommand", PathfindingCommand._instances, "")
 
     def initialize(self):
+        """Called when the command is scheduled."""
         self._current_trajectory = None
         self._time_offset = 0.0
         self._finish = False
@@ -280,6 +291,7 @@ class PathfindingCommand(Command):
             Pathfinding.set_goal_position(self._target_pose.translation())
 
     def execute(self):
+        """Called every loop while the command is scheduled."""
         if self._finish:
             return
 
@@ -362,6 +374,7 @@ class PathfindingCommand(Command):
             self._output(target_speeds, target_state.feedforwards)
 
     def is_finished(self) -> bool:
+        """Return True when the command has completed."""
         if self._finish:
             return True
 
@@ -380,6 +393,11 @@ class PathfindingCommand(Command):
         return False
 
     def end(self, interrupted: bool):
+        """
+        Called when the command ends.
+
+        :param interrupted: True if the command was interrupted
+        """
         self._timer.stop()
 
         # Only output 0 speeds when ending a path that is supposed to stop, this allows interrupting
@@ -391,6 +409,7 @@ class PathfindingCommand(Command):
 
 
 class PathfindThenFollowPath(SequentialCommandGroup):
+    """Command group that pathfinds to the start of a path and then follows it."""
     def __init__(self, goal_path: PathPlannerPath, pathfinding_constraints: PathConstraints,
                  pose_supplier: Callable[[], Pose2d],
                  speeds_supplier: Callable[[], ChassisVelocities],
@@ -417,6 +436,11 @@ class PathfindThenFollowPath(SequentialCommandGroup):
         super().__init__()
 
         def build_join_command() -> Command:
+            """
+            Build a command that follows the path and runs the given command in parallel as configured.
+
+            Internal helper for PathfindThenFollowPath.
+            """
             if goal_path.num_points() < 2:
                 return cmd.none()
 
