@@ -19,34 +19,34 @@ class Event:
         """
         self._timestamp = timestamp
 
-    def getTimestamp(self) -> float:
+    def get_timestamp(self) -> float:
         return self._timestamp
 
-    def setTimestamp(self, timestamp: float):
+    def set_timestamp(self, timestamp: float):
         self._timestamp = timestamp
 
-    def handleEvent(self, eventScheduler: 'EventScheduler') -> None:
+    def handle_event(self, event_scheduler: 'EventScheduler') -> None:
         raise NotImplementedError
 
-    def cancelEvent(self, eventScheduler: 'EventScheduler') -> None:
+    def cancel_event(self, event_scheduler: 'EventScheduler') -> None:
         raise NotImplementedError
 
-    def copyWithTime(self, timestamp: float) -> 'Event':
+    def copy_with_time(self, timestamp: float) -> 'Event':
         raise NotImplementedError
 
 
 class EventScheduler:
-    _eventCommands: dict
-    _upcomingEvents: List[Event]
+    _event_commands: dict
+    _upcoming_events: List[Event]
 
-    _eventLoop: EventLoop = EventLoop()
+    _event_loop: EventLoop = EventLoop()
 
     def __init__(self):
         """
         Create a new EventScheduler
         """
-        self._eventCommands = {}
-        self._upcomingEvents = []
+        self._event_commands = {}
+        self._upcoming_events = []
 
     def initialize(self, trajectory: 'PathPlannerTrajectory') -> None:
         """
@@ -55,10 +55,10 @@ class EventScheduler:
 
         :param trajectory: The trajectory this scheduler should handle events for
         """
-        self._eventCommands.clear()
-        self._upcomingEvents.clear()
+        self._event_commands.clear()
+        self._upcoming_events.clear()
 
-        self._upcomingEvents = [e for e in trajectory.getEvents()]
+        self._upcoming_events = [e for e in trajectory.get_events()]
 
     def execute(self, time: float) -> None:
         """
@@ -67,21 +67,21 @@ class EventScheduler:
         :param time: The current time along the trajectory
         """
         # Check for events that should be handled this loop
-        while len(self._upcomingEvents) > 0 and time >= self._upcomingEvents[0].getTimestamp():
-            self._upcomingEvents.pop(0).handleEvent(self)
+        while len(self._upcoming_events) > 0 and time >= self._upcoming_events[0].get_timestamp():
+            self._upcoming_events.pop(0).handle_event(self)
 
         # Run currently running commands
-        for command in self._eventCommands:
-            if not self._eventCommands[command]:
+        for command in self._event_commands:
+            if not self._event_commands[command]:
                 continue
 
             command.execute()
 
             if command.is_finished():
                 command.end(False)
-                self._eventCommands[command] = False
+                self._event_commands[command] = False
 
-        EventScheduler._eventLoop.poll()
+        EventScheduler._event_loop.poll()
 
     def end(self) -> None:
         """
@@ -89,38 +89,38 @@ class EventScheduler:
         the command running this scheduler.
         """
         # Cancel all currently running commands
-        for command in self._eventCommands:
-            if self._eventCommands[command]:
+        for command in self._event_commands:
+            if self._event_commands[command]:
                 command.end(True)
 
         # Cancel any unhandled events
-        for event in self._upcomingEvents:
-            event.cancelEvent(self)
+        for event in self._upcoming_events:
+            event.cancel_event(self)
 
-        self._eventCommands.clear()
-        self._upcomingEvents.clear()
+        self._event_commands.clear()
+        self._upcoming_events.clear()
 
     @staticmethod
-    def getSchedulerRequirements(path: 'PathPlannerPath') -> set[Subsystem]:
+    def get_scheduler_requirements(path: 'PathPlannerPath') -> set[Subsystem]:
         """
         Get the event requirements for the given path
 
         :param path: The path to get all requirements for
         :return: Set of event requirements for the given path
         """
-        allReqs = set()
+        all_reqs = set()
 
-        for m in path.getEventMarkers():
+        for m in path.get_event_markers():
             if m.command is not None:
-                allReqs.update(m.command.get_requirements())
+                all_reqs.update(m.command.get_requirements())
 
-        return allReqs
+        return all_reqs
 
     @staticmethod
-    def getEventLoop() -> EventLoop:
-        return EventScheduler._eventLoop
+    def get_event_loop() -> EventLoop:
+        return EventScheduler._event_loop
 
-    def scheduleCommand(self, command: Command) -> None:
+    def schedule_command(self, command: Command) -> None:
         """
         Schedule a command on this scheduler. This will cancel other commands that share requirements
         with the given command. Do not call this.
@@ -128,69 +128,69 @@ class EventScheduler:
         :param command: The command to schedule
         """
         # Check for commands that should be cancelled by this command
-        for cmd in self._eventCommands:
-            if not self._eventCommands[cmd]:
+        for cmd in self._event_commands:
+            if not self._event_commands[cmd]:
                 continue
 
             for req in command.get_requirements():
                 if req in cmd.get_requirements():
-                    self.cancelCommand(cmd)
+                    self.cancel_command(cmd)
 
         command.initialize()
-        self._eventCommands[command] = True
+        self._event_commands[command] = True
 
-    def cancelCommand(self, command: Command) -> None:
+    def cancel_command(self, command: Command) -> None:
         """
         Cancel a command on this scheduler. Do not call this.
 
         :param command: The command to cancel
         """
-        if command not in self._eventCommands or not self._eventCommands[command]:
+        if command not in self._event_commands or not self._event_commands[command]:
             # Command is not currently running
             return
 
         command.end(True)
-        self._eventCommands[command] = False
+        self._event_commands[command] = False
 
 
 class EventTrigger(Trigger):
-    _eventConditions: dict[str, bool] = {}
+    _event_conditions: dict[str, bool] = {}
 
-    def __init__(self, name: str, eventLoop: EventLoop = None):
-        super().__init__(eventLoop if eventLoop is not None else EventScheduler.getEventLoop(),
-                         EventTrigger.pollCondition(name))
-
-    @staticmethod
-    def setCondition(name: str, value: bool) -> None:
-        EventTrigger._eventConditions[name] = value
+    def __init__(self, name: str, event_loop: EventLoop = None):
+        super().__init__(event_loop if event_loop is not None else EventScheduler.get_event_loop(),
+                         EventTrigger.poll_condition(name))
 
     @staticmethod
-    def pollCondition(name: str) -> Callable[[], bool]:
+    def set_condition(name: str, value: bool) -> None:
+        EventTrigger._event_conditions[name] = value
+
+    @staticmethod
+    def poll_condition(name: str) -> Callable[[], bool]:
         # Ensure there is a condition in the map for this name
-        if name not in EventTrigger._eventConditions:
-            EventTrigger.setCondition(name, False)
+        if name not in EventTrigger._event_conditions:
+            EventTrigger.set_condition(name, False)
 
-        return lambda: EventTrigger._eventConditions[name]
+        return lambda: EventTrigger._event_conditions[name]
 
 
 class PointTowardsZoneTrigger(Trigger):
-    _zoneConditions: dict[str, bool] = {}
+    _zone_conditions: dict[str, bool] = {}
 
-    def __init__(self, name: str, eventLoop: EventLoop = None):
-        super().__init__(eventLoop if eventLoop is not None else EventScheduler.getEventLoop(),
-                         PointTowardsZoneTrigger.pollCondition(name))
-
-    @staticmethod
-    def setWithinZone(name: str, withinZone: bool) -> None:
-        PointTowardsZoneTrigger._zoneConditions[name] = withinZone
+    def __init__(self, name: str, event_loop: EventLoop = None):
+        super().__init__(event_loop if event_loop is not None else EventScheduler.get_event_loop(),
+                         PointTowardsZoneTrigger.poll_condition(name))
 
     @staticmethod
-    def pollCondition(name: str) -> Callable[[], bool]:
+    def set_within_zone(name: str, within_zone: bool) -> None:
+        PointTowardsZoneTrigger._zone_conditions[name] = within_zone
+
+    @staticmethod
+    def poll_condition(name: str) -> Callable[[], bool]:
         # Ensure there is a condition in the map for this name
-        if name not in PointTowardsZoneTrigger._zoneConditions:
-            PointTowardsZoneTrigger.setWithinZone(name, False)
+        if name not in PointTowardsZoneTrigger._zone_conditions:
+            PointTowardsZoneTrigger.set_within_zone(name, False)
 
-        return lambda: PointTowardsZoneTrigger._zoneConditions[name]
+        return lambda: PointTowardsZoneTrigger._zone_conditions[name]
 
 
 class ScheduleCommandEvent(Event):
@@ -206,14 +206,14 @@ class ScheduleCommandEvent(Event):
         super().__init__(timestamp)
         self._command = command
 
-    def handleEvent(self, eventScheduler: 'EventScheduler') -> None:
-        eventScheduler.scheduleCommand(self._command)
+    def handle_event(self, event_scheduler: 'EventScheduler') -> None:
+        event_scheduler.schedule_command(self._command)
 
-    def cancelEvent(self, eventScheduler: 'EventScheduler') -> None:
+    def cancel_event(self, event_scheduler: 'EventScheduler') -> None:
         # Do nothing
         pass
 
-    def copyWithTime(self, timestamp: float) -> Event:
+    def copy_with_time(self, timestamp: float) -> Event:
         return ScheduleCommandEvent(timestamp, self._command)
 
 
@@ -230,14 +230,14 @@ class CancelCommandEvent(Event):
         super().__init__(timestamp)
         self._command = command
 
-    def handleEvent(self, eventScheduler: 'EventScheduler') -> None:
-        eventScheduler.cancelCommand(self._command)
+    def handle_event(self, event_scheduler: 'EventScheduler') -> None:
+        event_scheduler.cancel_command(self._command)
 
-    def cancelEvent(self, eventScheduler: 'EventScheduler') -> None:
+    def cancel_event(self, event_scheduler: 'EventScheduler') -> None:
         # Do nothing
         pass
 
-    def copyWithTime(self, timestamp: float) -> Event:
+    def copy_with_time(self, timestamp: float) -> Event:
         return CancelCommandEvent(timestamp, self._command)
 
 
@@ -257,14 +257,14 @@ class TriggerEvent(Event):
         self._name = name
         self._active = active
 
-    def handleEvent(self, eventScheduler: 'EventScheduler') -> None:
-        EventTrigger.setCondition(self._name, self._active)
+    def handle_event(self, event_scheduler: 'EventScheduler') -> None:
+        EventTrigger.set_condition(self._name, self._active)
 
-    def cancelEvent(self, eventScheduler: 'EventScheduler') -> None:
+    def cancel_event(self, event_scheduler: 'EventScheduler') -> None:
         if not self._active:
-            EventTrigger.setCondition(self._name, False)
+            EventTrigger.set_condition(self._name, False)
 
-    def copyWithTime(self, timestamp: float) -> Event:
+    def copy_with_time(self, timestamp: float) -> Event:
         return TriggerEvent(timestamp, self._name, self._active)
 
 
@@ -284,20 +284,20 @@ class PointTowardsZoneEvent(Event):
         self._name = name
         self._active = active
 
-    def handleEvent(self, eventScheduler: 'EventScheduler') -> None:
-        PointTowardsZoneTrigger.setWithinZone(self._name, self._active)
+    def handle_event(self, event_scheduler: 'EventScheduler') -> None:
+        PointTowardsZoneTrigger.set_within_zone(self._name, self._active)
 
-    def cancelEvent(self, eventScheduler: 'EventScheduler') -> None:
+    def cancel_event(self, event_scheduler: 'EventScheduler') -> None:
         if not self._active:
-            PointTowardsZoneTrigger.setWithinZone(self._name, False)
+            PointTowardsZoneTrigger.set_within_zone(self._name, False)
 
-    def copyWithTime(self, timestamp: float) -> Event:
+    def copy_with_time(self, timestamp: float) -> Event:
         return PointTowardsZoneEvent(timestamp, self._name, self._active)
 
 
 class OneShotTriggerEvent(Event):
     _name: str
-    _resetCommand: Command
+    _reset_command: Command
 
     def __init__(self, timestamp: float, name: str):
         """
@@ -308,18 +308,18 @@ class OneShotTriggerEvent(Event):
         """
         super().__init__(timestamp)
         self._name = name
-        self._resetCommand = cmd.wait_seconds(0).and_then(
-            cmd.run_once(lambda: EventTrigger.setCondition(self._name, False))).ignoring_disable(True)
+        self._reset_command = cmd.wait_seconds(0).and_then(
+            cmd.run_once(lambda: EventTrigger.set_condition(self._name, False))).ignoring_disable(True)
 
-    def handleEvent(self, eventScheduler: 'EventScheduler') -> None:
-        EventTrigger.setCondition(self._name, True)
+    def handle_event(self, event_scheduler: 'EventScheduler') -> None:
+        EventTrigger.set_condition(self._name, True)
         # We schedule this command with the main command scheduler so that it is guaranteed to be run
         # in its entirety, since the EventScheduler could cancel this command before it finishes
-        CommandScheduler.getInstance().schedule(self._resetCommand)
+        CommandScheduler.get_instance().schedule(self._reset_command)
 
-    def cancelEvent(self, eventScheduler: 'EventScheduler') -> None:
+    def cancel_event(self, event_scheduler: 'EventScheduler') -> None:
         # Do nothing
         pass
 
-    def copyWithTime(self, timestamp: float) -> Event:
+    def copy_with_time(self, timestamp: float) -> Event:
         return OneShotTriggerEvent(timestamp, self._name)

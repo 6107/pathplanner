@@ -4,7 +4,7 @@ import math
 from dataclasses import dataclass, field
 from wpimath import Translation2d, Rotation2d, Pose2d
 from wpimath import ChassisVelocities, SwerveModuleVelocity
-from .util import floatLerp, rotationLerp, calculateRadius, FlippingUtil, DriveFeedforwards
+from .util import float_lerp, rotation_lerp, calculate_radius, FlippingUtil, DriveFeedforwards
 from .config import RobotConfig
 from .events import *
 from typing import List, Union, TYPE_CHECKING
@@ -15,10 +15,10 @@ if TYPE_CHECKING:
 
 @dataclass
 class SwerveModuleTrajectoryState(SwerveModuleVelocity):
-    fieldAngle: Rotation2d = field(default_factory=Rotation2d)
-    fieldPos: Translation2d = field(default_factory=Translation2d)
+    field_angle: Rotation2d = field(default_factory=Rotation2d)
+    field_pos: Translation2d = field(default_factory=Translation2d)
 
-    deltaPos: float = 0.0
+    delta_pos: float = 0.0
 
     def __init__(self):
         super().__init__()
@@ -26,18 +26,18 @@ class SwerveModuleTrajectoryState(SwerveModuleVelocity):
 
 @dataclass
 class PathPlannerTrajectoryState:
-    timeSeconds: float = 0.0
-    fieldSpeeds: ChassisVelocities = field(default_factory=ChassisVelocities)
+    time_seconds: float = 0.0
+    field_speeds: ChassisVelocities = field(default_factory=ChassisVelocities)
     pose: Pose2d = field(default_factory=Pose2d)
-    linearVelocity: float = 0.0
+    linear_velocity: float = 0.0
     feedforwards: DriveFeedforwards = None
     heading: Rotation2d = field(default_factory=Rotation2d)
 
-    deltaPos: float = 0.0
-    deltaRot: Rotation2d = field(default_factory=Rotation2d)
-    moduleStates: List[SwerveModuleTrajectoryState] = field(default_factory=list)
+    delta_pos: float = 0.0
+    delta_rot: Rotation2d = field(default_factory=Rotation2d)
+    module_states: List[SwerveModuleTrajectoryState] = field(default_factory=list)
     constraints: PathConstraints = None
-    waypointRelativePos: float = 0.0
+    waypoint_relative_pos: float = 0.0
 
     def interpolate(self, end_val: PathPlannerTrajectoryState, t: float) -> PathPlannerTrajectoryState:
         """
@@ -47,50 +47,50 @@ class PathPlannerTrajectoryState:
         :param t: Interpolation factor (0.0-1.0)
         :return: Interpolated state
         """
-        lerpedState = PathPlannerTrajectoryState()
+        lerped_state = PathPlannerTrajectoryState()
 
-        lerpedState.timeSeconds = floatLerp(self.timeSeconds, end_val.timeSeconds, t)
-        deltaT = lerpedState.timeSeconds - self.timeSeconds
+        lerped_state.time_seconds = float_lerp(self.time_seconds, end_val.time_seconds, t)
+        delta_t = lerped_state.time_seconds - self.time_seconds
 
-        if deltaT < 0:
+        if delta_t < 0:
             return end_val.interpolate(self, 1 - t)
 
-        lerpedState.fieldSpeeds = ChassisVelocities(
-            floatLerp(self.fieldSpeeds.vx, end_val.fieldSpeeds.vx, t),
-            floatLerp(self.fieldSpeeds.vy, end_val.fieldSpeeds.vy, t),
-            floatLerp(self.fieldSpeeds.omega, end_val.fieldSpeeds.omega, t)
+        lerped_state.field_speeds = ChassisVelocities(
+            float_lerp(self.field_speeds.vx, end_val.field_speeds.vx, t),
+            float_lerp(self.field_speeds.vy, end_val.field_speeds.vy, t),
+            float_lerp(self.field_speeds.omega, end_val.field_speeds.omega, t)
         )
 
-        lerpedState.heading = self.heading
-        lerpedState.linearVelocity = floatLerp(self.linearVelocity, end_val.linearVelocity, t)
+        lerped_state.heading = self.heading
+        lerped_state.linear_velocity = float_lerp(self.linear_velocity, end_val.linear_velocity, t)
 
         # Integrate the field speeds to get the pose for this interpolated state, since linearly
         # interpolating the pose gives an inaccurate result if the speeds are changing between states
-        lerpedXPos = self.pose.x
-        lerpedYPos = self.pose.y
-        intTime = self.timeSeconds + 0.01
+        lerped_x_pos = self.pose.x
+        lerped_y_pos = self.pose.y
+        int_time = self.time_seconds + 0.01
         while True:
-            intT = (intTime - self.timeSeconds) / (lerpedState.timeSeconds - self.timeSeconds)
-            intLinearVel = floatLerp(self.linearVelocity, lerpedState.linearVelocity, intT)
-            intVX = intLinearVel * lerpedState.heading.cos()
-            intVY = intLinearVel * lerpedState.heading.sin()
+            int_t = (int_time - self.time_seconds) / (lerped_state.time_seconds - self.time_seconds)
+            int_linear_vel = float_lerp(self.linear_velocity, lerped_state.linear_velocity, int_t)
+            int_vx = int_linear_vel * lerped_state.heading.cos()
+            int_vy = int_linear_vel * lerped_state.heading.sin()
 
-            if intTime >= lerpedState.timeSeconds - 0.01:
-                dt = lerpedState.timeSeconds - intTime
-                lerpedXPos += intVX * dt
-                lerpedYPos += intVY * dt
+            if int_time >= lerped_state.time_seconds - 0.01:
+                dt = lerped_state.time_seconds - int_time
+                lerped_x_pos += int_vx * dt
+                lerped_y_pos += int_vy * dt
                 break
 
-            lerpedXPos += intVX * 0.01
-            lerpedYPos += intVY * 0.01
+            lerped_x_pos += int_vx * 0.01
+            lerped_y_pos += int_vy * 0.01
 
-            intTime += 0.01
+            int_time += 0.01
 
-        lerpedState.pose = Pose2d(lerpedXPos, lerpedYPos,
-                                  rotationLerp(self.pose.rotation(), end_val.pose.rotation(), t))
-        lerpedState.feedforwards = self.feedforwards.interpolate(end_val.feedforwards, t)
+        lerped_state.pose = Pose2d(lerped_x_pos, lerped_y_pos,
+                                  rotation_lerp(self.pose.rotation(), end_val.pose.rotation(), t))
+        lerped_state.feedforwards = self.feedforwards.interpolate(end_val.feedforwards, t)
 
-        return lerpedState
+        return lerped_state
 
     def reverse(self) -> PathPlannerTrajectoryState:
         """
@@ -98,17 +98,17 @@ class PathPlannerTrajectoryState:
 
         :return: The reversed state
         """
-        reversedState = PathPlannerTrajectoryState()
+        reversed_state = PathPlannerTrajectoryState()
 
-        reversedState.timeSeconds = self.timeSeconds
-        reversedSpeeds = Translation2d(self.fieldSpeeds.vx, self.fieldSpeeds.vy).rotate_by(Rotation2d.from_degrees(180))
-        reversedState.fieldSpeeds = ChassisVelocities(reversedSpeeds.x, reversedSpeeds.y, self.fieldSpeeds.omega)
-        reversedState.pose = Pose2d(self.pose.translation(), self.pose.rotation() + Rotation2d.from_degrees(180))
-        reversedState.linearVelocity = -self.linearVelocity
-        reversedState.feedforwards = self.feedforwards.reverse()
-        reversedState.heading = self.heading + Rotation2d.from_degrees(180)
+        reversed_state.time_seconds = self.time_seconds
+        reversed_speeds = Translation2d(self.field_speeds.vx, self.field_speeds.vy).rotate_by(Rotation2d.from_degrees(180))
+        reversed_state.field_speeds = ChassisVelocities(reversed_speeds.x, reversed_speeds.y, self.field_speeds.omega)
+        reversed_state.pose = Pose2d(self.pose.translation(), self.pose.rotation() + Rotation2d.from_degrees(180))
+        reversed_state.linear_velocity = -self.linear_velocity
+        reversed_state.feedforwards = self.feedforwards.reverse()
+        reversed_state.heading = self.heading + Rotation2d.from_degrees(180)
 
-        return reversedState
+        return reversed_state
 
     def flip(self) -> PathPlannerTrajectoryState:
         """
@@ -118,16 +118,16 @@ class PathPlannerTrajectoryState:
         """
         flipped = PathPlannerTrajectoryState()
 
-        flipped.timeSeconds = self.timeSeconds
-        flipped.linearVelocity = self.linearVelocity
-        flipped.pose = FlippingUtil.flipFieldPose(self.pose)
-        flipped.fieldSpeeds = FlippingUtil.flipFieldSpeeds(self.fieldSpeeds)
+        flipped.time_seconds = self.time_seconds
+        flipped.linear_velocity = self.linear_velocity
+        flipped.pose = FlippingUtil.flip_field_pose(self.pose)
+        flipped.field_speeds = FlippingUtil.flip_field_speeds(self.field_speeds)
         flipped.feedforwards = self.feedforwards.flip()
-        flipped.heading = FlippingUtil.flipFieldRotation(self.heading)
+        flipped.heading = FlippingUtil.flip_field_rotation(self.heading)
 
         return flipped
 
-    def copyWithTime(self, time: float) -> PathPlannerTrajectoryState:
+    def copy_with_time(self, time: float) -> PathPlannerTrajectoryState:
         """
         Copy this state and change the timestamp
 
@@ -135,17 +135,17 @@ class PathPlannerTrajectoryState:
         :return: Copied state with the given time
         """
         copy = PathPlannerTrajectoryState()
-        copy.timeSeconds = time
-        copy.fieldSpeeds = self.fieldSpeeds
+        copy.time_seconds = time
+        copy.field_speeds = self.field_speeds
         copy.pose = self.pose
-        copy.linearVelocity = self.linearVelocity
+        copy.linear_velocity = self.linear_velocity
         copy.feedforwards = self.feedforwards
         copy.heading = self.heading
-        copy.deltaPos = self.deltaPos
-        copy.deltaRot = self.deltaRot
-        copy.moduleStates = self.moduleStates
+        copy.delta_pos = self.delta_pos
+        copy.delta_rot = self.delta_rot
+        copy.module_states = self.module_states
         copy.constraints = self.constraints
-        copy.waypointRelativePos = self.waypointRelativePos
+        copy.waypoint_relative_pos = self.waypoint_relative_pos
 
         return copy
 
@@ -176,8 +176,8 @@ class PathPlannerTrajectory:
             else:
                 self._events = []
         else:
-            if path.isChoreoPath():
-                traj = path.generateTrajectory(starting_speeds, starting_rotation, config)
+            if path.is_choreo_path():
+                traj = path.generate_trajectory(starting_speeds, starting_rotation, config)
                 self._states = traj._states
                 self._events = traj._events
             else:
@@ -185,117 +185,117 @@ class PathPlannerTrajectory:
                 self._events = []
 
                 # Create all states
-                _generateStates(self._states, path, starting_rotation, config)
+                _generate_states(self._states, path, starting_rotation, config)
 
                 # Set the initial module velocities
-                fieldStartingSpeeds = starting_speeds.to_field_relative(self._states[0].pose.rotation())
-                initialStates = config.to_swerve_module_velocities(starting_speeds)
-                for m in range(config.numModules):
-                    self._states[0].moduleStates[m].velocity = initialStates[m].velocity
-                self._states[0].timeSeconds = 0.0
-                self._states[0].fieldSpeeds = fieldStartingSpeeds
-                self._states[0].linearVelocity = math.hypot(fieldStartingSpeeds.vx, fieldStartingSpeeds.vy)
+                field_starting_speeds = starting_speeds.to_field_relative(self._states[0].pose.rotation())
+                initial_states = config.to_swerve_module_velocities(starting_speeds)
+                for m in range(config.num_modules):
+                    self._states[0].module_states[m].velocity = initial_states[m].velocity
+                self._states[0].time_seconds = 0.0
+                self._states[0].field_speeds = field_starting_speeds
+                self._states[0].linear_velocity = math.hypot(field_starting_speeds.vx, field_starting_speeds.vy)
 
                 # Forward pass
-                _forwardAccelPass(self._states, config)
+                _forward_accel_pass(self._states, config)
 
                 # Set the final module velocities
-                endSpeedTrans = Translation2d(distance=path.getGoalEndState().velocity, angle=self._states[-1].heading)
-                endFieldSpeeds = ChassisVelocities(endSpeedTrans.x, endSpeedTrans.y, 0.0)
-                endStates = config.to_swerve_module_velocities(endFieldSpeeds.to_robot_relative(self._states[ -1].pose.rotation()))
-                for m in range(config.numModules):
-                    self._states[-1].moduleStates[m].velocity = endStates[m].velocity
-                self._states[-1].fieldSpeeds = endFieldSpeeds
-                self._states[-1].linearVelocity = path.getGoalEndState().velocity
+                end_speed_trans = Translation2d(distance=path.get_goal_end_state().velocity, angle=self._states[-1].heading)
+                end_field_speeds = ChassisVelocities(end_speed_trans.x, end_speed_trans.y, 0.0)
+                end_states = config.to_swerve_module_velocities(end_field_speeds.to_robot_relative(self._states[ -1].pose.rotation()))
+                for m in range(config.num_modules):
+                    self._states[-1].module_states[m].velocity = end_states[m].velocity
+                self._states[-1].field_speeds = end_field_speeds
+                self._states[-1].linear_velocity = path.get_goal_end_state().velocity
 
-                unaddedEvents: list[Event] = []
-                for marker in path.getEventMarkers():
+                unadded_events: list[Event] = []
+                for marker in path.get_event_markers():
                     if marker.command is not None:
-                        unaddedEvents.append(ScheduleCommandEvent(marker.waypointRelativePos, marker.command))
+                        unadded_events.append(ScheduleCommandEvent(marker.waypoint_relative_pos, marker.command))
 
-                    if marker.endWaypointRelativePos >= 0.0:
+                    if marker.end_waypoint_relative_pos >= 0.0:
                         # This marker is zoned
                         if marker.command is not None:
-                            unaddedEvents.append(CancelCommandEvent(marker.endWaypointRelativePos, marker.command))
-                        unaddedEvents.append(TriggerEvent(marker.waypointRelativePos, marker.triggerName, True))
-                        unaddedEvents.append(TriggerEvent(marker.endWaypointRelativePos, marker.triggerName, False))
+                            unadded_events.append(CancelCommandEvent(marker.end_waypoint_relative_pos, marker.command))
+                        unadded_events.append(TriggerEvent(marker.waypoint_relative_pos, marker.trigger_name, True))
+                        unadded_events.append(TriggerEvent(marker.end_waypoint_relative_pos, marker.trigger_name, False))
                     else:
-                        unaddedEvents.append(OneShotTriggerEvent(marker.waypointRelativePos, marker.triggerName))
-                for zone in path.getPointTowardsZones():
-                    unaddedEvents.append(PointTowardsZoneEvent(zone.minWaypointRelativePos, zone.name, True))
-                    unaddedEvents.append(PointTowardsZoneEvent(zone.maxWaypointRelativePos, zone.name, False))
-                unaddedEvents.sort(key=lambda e: e.getTimestamp())
+                        unadded_events.append(OneShotTriggerEvent(marker.waypoint_relative_pos, marker.trigger_name))
+                for zone in path.get_point_towards_zones():
+                    unadded_events.append(PointTowardsZoneEvent(zone.min_waypoint_relative_pos, zone.name, True))
+                    unadded_events.append(PointTowardsZoneEvent(zone.max_waypoint_relative_pos, zone.name, False))
+                unadded_events.sort(key=lambda e: e.get_timestamp())
 
                 # Reverse pass
-                _reverseAccelPass(self._states, config)
+                _reverse_accel_pass(self._states, config)
 
                 # Loop back over and calculate time and module torque
                 for i in range(1, len(self._states)):
-                    prevState = self._states[i - 1]
+                    prev_state = self._states[i - 1]
                     state = self._states[i]
 
-                    v0 = prevState.linearVelocity
-                    v = state.linearVelocity
-                    sumV = v + v0
-                    if abs(sumV) < 1e-6 or abs(state.deltaPos) < 1e-6:
-                        state.timeSeconds = prevState.timeSeconds
+                    v0 = prev_state.linear_velocity
+                    v = state.linear_velocity
+                    sum_v = v + v0
+                    if abs(sum_v) < 1e-6 or abs(state.delta_pos) < 1e-6:
+                        state.time_seconds = prev_state.time_seconds
                         if i != 1:
-                            prevState.feedforwards = self._states[i - 2].feedforwards
+                            prev_state.feedforwards = self._states[i - 2].feedforwards
                         else:
-                            prevState.feedforwards = DriveFeedforwards.zeros(config.numModules)
+                            prev_state.feedforwards = DriveFeedforwards.zeros(config.num_modules)
                     else:
-                        dt = (2 * state.deltaPos) / sumV
-                        state.timeSeconds = prevState.timeSeconds + dt
+                        dt = (2 * state.delta_pos) / sum_v
+                        state.time_seconds = prev_state.time_seconds + dt
 
-                        prevRobotSpeeds = prevState.fieldSpeeds.to_robot_relative(prevState.pose.rotation())
-                        robotSpeeds = state.fieldSpeeds.to_robot_relative(state.pose.rotation())
-                        chassisAccelX = (robotSpeeds.vx - prevRobotSpeeds.vx) / dt
-                        chassisAccelY = (robotSpeeds.vy - prevRobotSpeeds.vy) / dt
-                        chassisForceX = chassisAccelX * config.massKG
-                        chassisForceY = chassisAccelY * config.massKG
+                        prev_robot_speeds = prev_state.field_speeds.to_robot_relative(prev_state.pose.rotation())
+                        robot_speeds = state.field_speeds.to_robot_relative(state.pose.rotation())
+                        chassis_accel_x = (robot_speeds.vx - prev_robot_speeds.vx) / dt
+                        chassis_accel_y = (robot_speeds.vy - prev_robot_speeds.vy) / dt
+                        chassis_force_x = chassis_accel_x * config.mass_kg
+                        chassis_force_y = chassis_accel_y * config.mass_kg
 
-                        angularAccel = (robotSpeeds.omega - prevRobotSpeeds.omega) / dt
-                        angTorque = angularAccel * config.MOI
-                        chassisForces = ChassisVelocities(chassisForceX, chassisForceY, angTorque)
+                        angular_accel = (robot_speeds.omega - prev_robot_speeds.omega) / dt
+                        ang_torque = angular_accel * config.MOI
+                        chassis_forces = ChassisVelocities(chassis_force_x, chassis_force_y, ang_torque)
 
-                        wheelForces = config.chassisForcesToWheelForceVectors(chassisForces)
-                        accelFF = []
-                        linearForceFF = []
-                        torqueCurrentFF = []
-                        forceXFF = []
-                        forceYFF = []
-                        for m in range(config.numModules):
-                            wheelForceDist = wheelForces[m].norm()
-                            appliedForce = 0.0 if wheelForceDist <= 1e-6 else wheelForceDist * (
-                                    wheelForces[m].angle() - state.moduleStates[m].angle).cos()
-                            wheelTorque = appliedForce * config.moduleConfig.wheelRadiusMeters
-                            torqueCurrent = wheelTorque / config.moduleConfig.driveMotor.Kt
+                        wheel_forces = config.chassis_forces_to_wheel_force_vectors(chassis_forces)
+                        accel_ff = []
+                        linear_force_ff = []
+                        torque_current_ff = []
+                        force_xff = []
+                        force_yff = []
+                        for m in range(config.num_modules):
+                            wheel_force_dist = wheel_forces[m].norm()
+                            applied_force = 0.0 if wheel_force_dist <= 1e-6 else wheel_force_dist * (
+                                    wheel_forces[m].angle() - state.module_states[m].angle).cos()
+                            wheel_torque = applied_force * config.module_config.wheel_radius_meters
+                            torque_current = wheel_torque / config.module_config.drive_motor.Kt
 
-                            accelFF.append((state.moduleStates[m].velocity - prevState.moduleStates[m].velocity) / dt)
-                            linearForceFF.append(appliedForce)
-                            torqueCurrentFF.append(torqueCurrent)
-                            forceXFF.append(wheelForces[m].x)
-                            forceYFF.append(wheelForces[m].y)
-                        prevState.feedforwards = DriveFeedforwards(accelFF, linearForceFF, torqueCurrentFF, forceXFF,
-                                                                   forceYFF)
+                            accel_ff.append((state.module_states[m].velocity - prev_state.module_states[m].velocity) / dt)
+                            linear_force_ff.append(applied_force)
+                            torque_current_ff.append(torque_current)
+                            force_xff.append(wheel_forces[m].x)
+                            force_yff.append(wheel_forces[m].y)
+                        prev_state.feedforwards = DriveFeedforwards(accel_ff, linear_force_ff, torque_current_ff, force_xff,
+                                                                   force_yff)
 
                     # Un-added events have their timestamp set to a waypoint relative position
                     # When adding the event to this trajectory, set its timestamp properly
-                    while len(unaddedEvents) > 0 and abs(
-                            unaddedEvents[0].getTimestamp() - prevState.waypointRelativePos) <= abs(
-                        unaddedEvents[0].getTimestamp() - state.waypointRelativePos):
-                        self._events.append(unaddedEvents.pop(0))
-                        self._events[-1].setTimestamp(prevState.timeSeconds)
+                    while len(unadded_events) > 0 and abs(
+                            unadded_events[0].get_timestamp() - prev_state.waypoint_relative_pos) <= abs(
+                        unadded_events[0].get_timestamp() - state.waypoint_relative_pos):
+                        self._events.append(unadded_events.pop(0))
+                        self._events[-1].set_timestamp(prev_state.time_seconds)
 
-                while len(unaddedEvents) != 0:
+                while len(unadded_events) != 0:
                     # There are events that need to be added to the last state
-                    self._events.append(unaddedEvents.pop(0))
-                    self._events[-1].setTimestamp(self._states[-1].timeSeconds)
+                    self._events.append(unadded_events.pop(0))
+                    self._events[-1].set_timestamp(self._states[-1].time_seconds)
 
                 # Create feedforwards for the end state
-                self._states[-1].feedforwards = DriveFeedforwards.zeros(config.numModules)
+                self._states[-1].feedforwards = DriveFeedforwards.zeros(config.num_modules)
 
-    def getEvents(self) -> List[Event]:
+    def get_events(self) -> List[Event]:
         """
         Get all the events to run while following this trajectory
 
@@ -303,7 +303,7 @@ class PathPlannerTrajectory:
         """
         return self._events
 
-    def getStates(self) -> List[PathPlannerTrajectoryState]:
+    def get_states(self) -> List[PathPlannerTrajectoryState]:
         """
         Get all of the pre-generated states in the trajectory
 
@@ -311,7 +311,7 @@ class PathPlannerTrajectory:
         """
         return self._states
 
-    def getState(self, index: int) -> PathPlannerTrajectoryState:
+    def get_state(self, index: int) -> PathPlannerTrajectoryState:
         """
         Get the goal state at the given index
 
@@ -320,37 +320,37 @@ class PathPlannerTrajectory:
         """
         return self._states[index]
 
-    def getInitialState(self) -> PathPlannerTrajectoryState:
+    def get_initial_state(self) -> PathPlannerTrajectoryState:
         """
         Get the initial state of the trajectory
 
         :return: The initial state
         """
-        return self.getState(0)
+        return self.get_state(0)
 
-    def getEndState(self) -> PathPlannerTrajectoryState:
+    def get_end_state(self) -> PathPlannerTrajectoryState:
         """
         Get the end state of the trajectory
 
         :return: The end state
         """
-        return self.getState(len(self.getStates()) - 1)
+        return self.get_state(len(self.get_states()) - 1)
 
-    def getTotalTimeSeconds(self) -> float:
+    def get_total_time_seconds(self) -> float:
         """
         Get the total run time of the trajectory
 
         :return: Total run time in seconds
         """
-        return self.getEndState().timeSeconds
+        return self.get_end_state().time_seconds
 
-    def getInitialPose(self) -> Pose2d:
+    def get_initial_pose(self) -> Pose2d:
         """
         Get the initial robot pose at the start of the trajectory
 
         :return: Pose of the robot at the initial state
         """
-        return self.getInitialState().pose
+        return self.get_initial_state().pose
 
     def sample(self, time: float) -> PathPlannerTrajectoryState:
         """
@@ -359,29 +359,29 @@ class PathPlannerTrajectory:
         :param time: The time to sample the trajectory at in seconds
         :return: The target state
         """
-        if time <= self.getInitialState().timeSeconds:
-            return self.getInitialState()
-        if time >= self.getTotalTimeSeconds():
-            return self.getEndState()
+        if time <= self.get_initial_state().time_seconds:
+            return self.get_initial_state()
+        if time >= self.get_total_time_seconds():
+            return self.get_end_state()
 
         low = 1
-        high = len(self.getStates()) - 1
+        high = len(self.get_states()) - 1
 
         while low != high:
             mid = int((low + high) / 2)
-            if self.getState(mid).timeSeconds < time:
+            if self.get_state(mid).time_seconds < time:
                 low = mid + 1
             else:
                 high = mid
 
-        sample = self.getState(low)
-        prevSample = self.getState(low - 1)
+        sample = self.get_state(low)
+        prev_sample = self.get_state(low - 1)
 
-        if math.fabs(sample.timeSeconds - prevSample.timeSeconds) < 1E-3:
+        if math.fabs(sample.time_seconds - prev_sample.time_seconds) < 1E-3:
             return sample
 
-        return prevSample.interpolate(sample,
-                                      (time - prevSample.timeSeconds) / (sample.timeSeconds - prevSample.timeSeconds))
+        return prev_sample.interpolate(sample,
+                                      (time - prev_sample.time_seconds) / (sample.time_seconds - prev_sample.time_seconds))
 
     def flip(self) -> PathPlannerTrajectory:
         """
@@ -389,324 +389,324 @@ class PathPlannerTrajectory:
 
         :return: This trajectory with all states flipped to the other side of the field
         """
-        return PathPlannerTrajectory(None, None, None, None, [s.flip() for s in self.getStates()],
-                                     self.getEvents())
+        return PathPlannerTrajectory(None, None, None, None, [s.flip() for s in self.get_states()],
+                                     self.get_events())
 
 
-def _getNextRotationTargetIdx(path: PathPlannerPath, starting_index: int) -> int:
-    idx = path.numPoints() - 1
+def _get_next_rotation_target_idx(path: PathPlannerPath, starting_index: int) -> int:
+    idx = path.num_points() - 1
 
-    for i in range(starting_index, path.numPoints() - 1):
-        if path.getPoint(i).rotationTarget is not None:
+    for i in range(starting_index, path.num_points() - 1):
+        if path.get_point(i).rotation_target is not None:
             idx = i
             break
 
     return idx
 
 
-def _cosineInterpolate(start: Rotation2d, end: Rotation2d, t: float) -> Rotation2d:
+def _cosine_interpolate(start: Rotation2d, end: Rotation2d, t: float) -> Rotation2d:
     t2 = (1.0 - math.cos(t * math.pi)) / 2.0
-    return rotationLerp(start, end, t2)
+    return rotation_lerp(start, end, t2)
 
 
-def _desaturate_wheel_velocities(moduleStates: List[SwerveModuleVelocity], desiredSpeeds: ChassisVelocities,
-                           maxModuleSpeedMPS: float, maxTranslationSpeed: float, maxRotationSpeed: float):
-    realMaxSpeed = 0.0
-    for s in moduleStates:
-        realMaxSpeed = max(realMaxSpeed, abs(s.velocity))
+def _desaturate_wheel_velocities(module_states: List[SwerveModuleVelocity], desired_speeds: ChassisVelocities,
+                           max_module_speed_mps: float, max_translation_speed: float, max_rotation_speed: float):
+    real_max_speed = 0.0
+    for s in module_states:
+        real_max_speed = max(real_max_speed, abs(s.velocity))
 
-    if realMaxSpeed == 0.0:
+    if real_max_speed == 0.0:
         return
 
-    translationPct = 0.0
-    if abs(maxTranslationSpeed) > 1E-8:
-        translationPct = math.sqrt(math.pow(desiredSpeeds.vx, 2) + math.pow(desiredSpeeds.vy, 2)) / maxTranslationSpeed
+    translation_pct = 0.0
+    if abs(max_translation_speed) > 1E-8:
+        translation_pct = math.sqrt(math.pow(desired_speeds.vx, 2) + math.pow(desired_speeds.vy, 2)) / max_translation_speed
 
-    rotationPct = 0.0
-    if abs(maxRotationSpeed) > 1E-8:
-        rotationPct = abs(desiredSpeeds.omega) / abs(maxRotationSpeed)
+    rotation_pct = 0.0
+    if abs(max_rotation_speed) > 1E-8:
+        rotation_pct = abs(desired_speeds.omega) / abs(max_rotation_speed)
 
-    maxPct = max(translationPct, rotationPct)
+    max_pct = max(translation_pct, rotation_pct)
 
-    scale = min(1.0, maxModuleSpeedMPS / realMaxSpeed)
-    if maxPct > 0.0:
-        scale = min(scale, 1.0 / maxPct)
+    scale = min(1.0, max_module_speed_mps / real_max_speed)
+    if max_pct > 0.0:
+        scale = min(scale, 1.0 / max_pct)
 
-    for s in moduleStates:
+    for s in module_states:
         s.velocity = s.velocity * scale
 
 
-def _generateStates(states: List[PathPlannerTrajectoryState], path: PathPlannerPath, startingRotation: Rotation2d,
+def _generate_states(states: List[PathPlannerTrajectoryState], path: PathPlannerPath, starting_rotation: Rotation2d,
                     config: RobotConfig):
-    prevRotationTargetIdx = 0
-    prevRotationTargetRot = startingRotation
-    nextRotationTargetIdx = _getNextRotationTargetIdx(path, 0)
-    nextRotationTargetRot = path.getPoint(nextRotationTargetIdx).rotationTarget.target
+    prev_rotation_target_idx = 0
+    prev_rotation_target_rot = starting_rotation
+    next_rotation_target_idx = _get_next_rotation_target_idx(path, 0)
+    next_rotation_target_rot = path.get_point(next_rotation_target_idx).rotation_target.target
 
-    for i in range(path.numPoints()):
-        p = path.getPoint(i)
+    for i in range(path.num_points()):
+        p = path.get_point(i)
 
-        if i > nextRotationTargetIdx:
-            prevRotationTargetIdx = nextRotationTargetIdx
-            prevRotationTargetRot = nextRotationTargetRot
-            nextRotationTargetIdx = _getNextRotationTargetIdx(path, i)
-            nextRotationTargetRot = path.getPoint(nextRotationTargetIdx).rotationTarget.target
+        if i > next_rotation_target_idx:
+            prev_rotation_target_idx = next_rotation_target_idx
+            prev_rotation_target_rot = next_rotation_target_rot
+            next_rotation_target_idx = _get_next_rotation_target_idx(path, i)
+            next_rotation_target_rot = path.get_point(next_rotation_target_idx).rotation_target.target
 
         # Holonomic rotation is interpolated. We use the distance along the path
         # to calculate how much to interpolate since the distribution of path points
         # is not the same along the whole segment
-        t = (path.getPoint(i).distanceAlongPath - path.getPoint(prevRotationTargetIdx).distanceAlongPath) / (
-                path.getPoint(nextRotationTargetIdx).distanceAlongPath - path.getPoint(
-            prevRotationTargetIdx).distanceAlongPath)
-        holonomicRot = _cosineInterpolate(prevRotationTargetRot, nextRotationTargetRot, t)
+        t = (path.get_point(i).distance_along_path - path.get_point(prev_rotation_target_idx).distance_along_path) / (
+                path.get_point(next_rotation_target_idx).distance_along_path - path.get_point(
+            prev_rotation_target_idx).distance_along_path)
+        holonomic_rot = _cosine_interpolate(prev_rotation_target_rot, next_rotation_target_rot, t)
 
-        robotPose = Pose2d(p.position, holonomicRot)
+        robot_pose = Pose2d(p.position, holonomic_rot)
         state = PathPlannerTrajectoryState()
-        state.pose = robotPose
+        state.pose = robot_pose
         state.constraints = p.constraints
-        state.waypointRelativePos = p.waypointRelativePos
+        state.waypoint_relative_pos = p.waypoint_relative_pos
 
         # Calculate robot heading
-        if i != path.numPoints() - 1:
-            headingTranslation = path.getPoint(i + 1).position - state.pose.translation()
-            if headingTranslation.norm() <= 1e-6:
+        if i != path.num_points() - 1:
+            heading_translation = path.get_point(i + 1).position - state.pose.translation()
+            if heading_translation.norm() <= 1e-6:
                 state.heading = Rotation2d()
             else:
-                state.heading = headingTranslation.angle()
+                state.heading = heading_translation.angle()
         else:
             state.heading = states[i - 1].heading
 
-        if not config.isHolonomic:
+        if not config.is_holonomic:
             state.pose = Pose2d(state.pose.translation(), state.heading)
 
         if i != 0:
-            state.deltaPos = state.pose.translation().distance(states[i - 1].pose.translation())
-            state.deltaRot = state.pose.rotation() - states[i - 1].pose.rotation()
+            state.delta_pos = state.pose.translation().distance(states[i - 1].pose.translation())
+            state.delta_rot = state.pose.rotation() - states[i - 1].pose.rotation()
 
-        for m in range(config.numModules):
-            state.moduleStates.append(SwerveModuleTrajectoryState())
-            state.moduleStates[m].fieldPos = state.pose.translation() + config.moduleLocations[m].rotate_by(
+        for m in range(config.num_modules):
+            state.module_states.append(SwerveModuleTrajectoryState())
+            state.module_states[m].field_pos = state.pose.translation() + config.module_locations[m].rotate_by(
                 state.pose.rotation())
 
             if i != 0:
-                state.moduleStates[m].deltaPos = state.moduleStates[m].fieldPos.distance(
-                    states[i - 1].moduleStates[m].fieldPos)
+                state.module_states[m].delta_pos = state.module_states[m].field_pos.distance(
+                    states[i - 1].module_states[m].field_pos)
 
         states.append(state)
 
     # Calculate module headings
     for i in range(len(states)):
-        for m in range(config.numModules):
+        for m in range(config.num_modules):
             if i != len(states) - 1:
-                fieldTranslation = states[i + 1].moduleStates[m].fieldPos - states[i].moduleStates[m].fieldPos
-                if fieldTranslation.norm() <= 1e-6:
-                    states[i].moduleStates[m].fieldAngle = Rotation2d()
+                field_translation = states[i + 1].module_states[m].field_pos - states[i].module_states[m].field_pos
+                if field_translation.norm() <= 1e-6:
+                    states[i].module_states[m].field_angle = Rotation2d()
                 else:
-                    states[i].moduleStates[m].fieldAngle = fieldTranslation.angle()
-                states[i].moduleStates[m].angle = states[i].moduleStates[m].fieldAngle - states[i].pose.rotation()
+                    states[i].module_states[m].field_angle = field_translation.angle()
+                states[i].module_states[m].angle = states[i].module_states[m].field_angle - states[i].pose.rotation()
             else:
-                states[i].moduleStates[m].fieldAngle = states[i - 1].moduleStates[m].fieldAngle
-                states[i].moduleStates[m].angle = states[i].moduleStates[m].fieldAngle - states[i].pose.rotation()
+                states[i].module_states[m].field_angle = states[i - 1].module_states[m].field_angle
+                states[i].module_states[m].angle = states[i].module_states[m].field_angle - states[i].pose.rotation()
 
 
-def _forwardAccelPass(states: List[PathPlannerTrajectoryState], config: RobotConfig):
+def _forward_accel_pass(states: List[PathPlannerTrajectoryState], config: RobotConfig):
     for i in range(1, len(states) - 1):
-        prevState = states[i - 1]
+        prev_state = states[i - 1]
         state = states[i]
-        nextState = states[i + 1]
+        next_state = states[i + 1]
 
         # Calculate the linear force vector and torque acting on the whole robot
-        linearForceVec = Translation2d()
-        totalTorque = 0.0
-        for m in range(config.numModules):
-            lastVel = prevState.moduleStates[m].velocity
+        linear_force_vec = Translation2d()
+        total_torque = 0.0
+        for m in range(config.num_modules):
+            last_vel = prev_state.module_states[m].velocity
             # This pass will only be handling acceleration of the robot, meaning that the "torque"
             # acting on the module due to friction and other losses will be fighting the motor
-            lastVelRadPerSec = lastVel / config.moduleConfig.wheelRadiusMeters
-            currentDraw = min(
-                config.moduleConfig.driveMotor.current(lastVelRadPerSec, state.constraints.nominalVoltage),
-                config.moduleConfig.driveCurrentLimit)
-            availableTorque = config.moduleConfig.driveMotor.torque(currentDraw) - config.moduleConfig.torqueLoss
-            availableTorque = min(availableTorque, config.maxTorqueFriction)
-            forceAtCarpet = availableTorque / config.moduleConfig.wheelRadiusMeters
+            last_vel_rad_per_sec = last_vel / config.module_config.wheel_radius_meters
+            current_draw = min(
+                config.module_config.drive_motor.current(last_vel_rad_per_sec, state.constraints.nominal_voltage),
+                config.module_config.drive_current_limit)
+            available_torque = config.module_config.drive_motor.torque(current_draw) - config.module_config.torque_loss
+            available_torque = min(available_torque, config.max_torque_friction)
+            force_at_carpet = available_torque / config.module_config.wheel_radius_meters
 
-            forceVec = Translation2d(forceAtCarpet, state.moduleStates[m].fieldAngle)
+            force_vec = Translation2d(force_at_carpet, state.module_states[m].field_angle)
 
             # Add the module force vector to the robot force vector
-            linearForceVec = linearForceVec + forceVec
+            linear_force_vec = linear_force_vec + force_vec
 
             # Calculate the torque this module will apply to the robot
-            angleToModule = (state.moduleStates[m].fieldPos - state.pose.translation()).angle()
-            if forceVec.norm() <= 1e-6:
-                theta = Rotation2d() - angleToModule
+            angle_to_module = (state.module_states[m].field_pos - state.pose.translation()).angle()
+            if force_vec.norm() <= 1e-6:
+                theta = Rotation2d() - angle_to_module
             else:
-                theta = forceVec.angle() - angleToModule
-            totalTorque += forceAtCarpet * config.modulePivotDistance[m] * theta.sin()
+                theta = force_vec.angle() - angle_to_module
+            total_torque += force_at_carpet * config.module_pivot_distance[m] * theta.sin()
 
         # Use the robot accelerations to calculate how each module should accelerate
         # Even though kinematics is usually used for velocities, it can still
         # convert chassis accelerations to module accelerations
-        maxAngAccel = state.constraints.maxAngularAccelerationRpsSq
-        angularAccel = min(max(totalTorque / config.MOI, -maxAngAccel), maxAngAccel)
+        max_ang_accel = state.constraints.max_angular_acceleration_rps_sq
+        angular_accel = min(max(total_torque / config.MOI, -max_ang_accel), max_ang_accel)
 
-        accelVec = linearForceVec / config.massKG
-        maxAccel = state.constraints.maxAccelerationMpsSq
-        accel = accelVec.norm()
-        if accel > maxAccel:
-            accelVec = accelVec * (maxAccel / accel)
+        accel_vec = linear_force_vec / config.mass_kg
+        max_accel = state.constraints.max_acceleration_mps_sq
+        accel = accel_vec.norm()
+        if accel > max_accel:
+            accel_vec = accel_vec * (max_accel / accel)
 
-        chassisAccel = ChassisVelocities(accelVec.x, accelVec.y, angularAccel).to_robot_relative(state.pose.rotation())
-        accelStates = config.to_swerve_module_velocities(chassisAccel)
-        for m in range(config.numModules):
-            moduleAcceleration = abs(accelStates[m].velocity)
+        chassis_accel = ChassisVelocities(accel_vec.x, accel_vec.y, angular_accel).to_robot_relative(state.pose.rotation())
+        accel_states = config.to_swerve_module_velocities(chassis_accel)
+        for m in range(config.num_modules):
+            module_acceleration = abs(accel_states[m].velocity)
 
             # Calculate the module velocity at the current state
             # vf^2 = v0^2 + 2ad
-            state.moduleStates[m].velocity = math.sqrt(abs(math.pow(prevState.moduleStates[m].velocity, 2) + (
-                    2 * moduleAcceleration * state.moduleStates[m].deltaPos)))
+            state.module_states[m].velocity = math.sqrt(abs(math.pow(prev_state.module_states[m].velocity, 2) + (
+                    2 * module_acceleration * state.module_states[m].delta_pos)))
 
-            curveRadius = calculateRadius(prevState.moduleStates[m].fieldPos, state.moduleStates[m].fieldPos,
-                                          nextState.moduleStates[m].fieldPos)
+            curve_radius = calculate_radius(prev_state.module_states[m].field_pos, state.module_states[m].field_pos,
+                                          next_state.module_states[m].field_pos)
             # Find the max velocity that would keep the centripetal force under the friction force
             # Fc = M * v^2 / R
-            if math.isfinite(curveRadius):
-                maxSafeVel = math.sqrt(
-                    (config.wheelFrictionForce * abs(curveRadius)) / (config.massKG / config.numModules))
-                state.moduleStates[m].velocity = min(state.moduleStates[m].velocity, maxSafeVel)
+            if math.isfinite(curve_radius):
+                max_safe_vel = math.sqrt(
+                    (config.wheel_friction_force * abs(curve_radius)) / (config.mass_kg / config.num_modules))
+                state.module_states[m].velocity = min(state.module_states[m].velocity, max_safe_vel)
 
         # Go over the modules again to make sure they take the same amount of time to reach the next state
-        maxDT = 0.0
-        realMaxDT = 0.0
-        for m in range(config.numModules):
-            prevRotDelta = state.moduleStates[m].angle - prevState.moduleStates[m].angle
-            modVel = state.moduleStates[m].velocity
-            if modVel != 0.0:
-                dt = nextState.moduleStates[m].deltaPos / modVel
+        max_dt = 0.0
+        real_max_dt = 0.0
+        for m in range(config.num_modules):
+            prev_rot_delta = state.module_states[m].angle - prev_state.module_states[m].angle
+            mod_vel = state.module_states[m].velocity
+            if mod_vel != 0.0:
+                dt = next_state.module_states[m].delta_pos / mod_vel
 
                 if math.isfinite(dt):
-                    realMaxDT = max(realMaxDT, dt)
-                    if abs(prevRotDelta.degrees()) < 60:
-                        maxDT = max(maxDT, dt)
+                    real_max_dt = max(real_max_dt, dt)
+                    if abs(prev_rot_delta.degrees()) < 60:
+                        max_dt = max(max_dt, dt)
 
-        if maxDT == 0.0:
-            maxDT = realMaxDT
+        if max_dt == 0.0:
+            max_dt = real_max_dt
 
-        if maxDT > 0:
+        if max_dt > 0:
             # Recalculate all module velocities with the allowed DT
-            for m in range(config.numModules):
-                prevRotDelta = state.moduleStates[m].angle - prevState.moduleStates[m].angle
-                if abs(prevRotDelta.degrees()) >= 60:
+            for m in range(config.num_modules):
+                prev_rot_delta = state.module_states[m].angle - prev_state.module_states[m].angle
+                if abs(prev_rot_delta.degrees()) >= 60:
                     continue
 
-                state.moduleStates[m].velocity = nextState.moduleStates[m].deltaPos / maxDT
+                state.module_states[m].velocity = next_state.module_states[m].delta_pos / max_dt
 
         # Use the calculated module velocities to calculate the robot speeds
-        desiredSpeeds = config.to_chassis_velocities(state.moduleStates)
+        desired_speeds = config.to_chassis_velocities(state.module_states)
 
-        maxChassisVel = state.constraints.maxVelocityMps
-        maxChassisAngVel = state.constraints.maxAngularVelocityRps
+        max_chassis_vel = state.constraints.max_velocity_mps
+        max_chassis_ang_vel = state.constraints.max_angular_velocity_rps
 
-        _desaturate_wheel_velocities(state.moduleStates, desiredSpeeds, config.moduleConfig.maxDriveVelocityMPS,
-                               maxChassisVel, maxChassisAngVel)
+        _desaturate_wheel_velocities(state.module_states, desired_speeds, config.module_config.max_drive_velocity_mps,
+                               max_chassis_vel, max_chassis_ang_vel)
 
-        state.fieldSpeeds = config.to_chassis_velocities(state.moduleStates).to_field_relative(state.pose.rotation())
-        state.linearVelocity = math.hypot(state.fieldSpeeds.vx, state.fieldSpeeds.vy)
+        state.field_speeds = config.to_chassis_velocities(state.module_states).to_field_relative(state.pose.rotation())
+        state.linear_velocity = math.hypot(state.field_speeds.vx, state.field_speeds.vy)
 
 
-def _reverseAccelPass(states: List[PathPlannerTrajectoryState], config: RobotConfig):
+def _reverse_accel_pass(states: List[PathPlannerTrajectoryState], config: RobotConfig):
     for i in range(len(states) - 2, 0, -1):
         state = states[i]
-        nextState = states[i + 1]
+        next_state = states[i + 1]
 
         # Calculate the linear force vector and torque acting on the whole robot
-        linearForceVec = Translation2d()
-        totalTorque = 0.0
-        for m in range(config.numModules):
-            lastVel = nextState.moduleStates[m].velocity
+        linear_force_vec = Translation2d()
+        total_torque = 0.0
+        for m in range(config.num_modules):
+            last_vel = next_state.module_states[m].velocity
             # This pass will only be handling deceleration of the robot, meaning that the "torque"
             # acting on the module due to friction and other losses will not be fighting the motor
-            lastVelRadPerSec = lastVel / config.moduleConfig.wheelRadiusMeters
-            currentDraw = min(
-                config.moduleConfig.driveMotor.current(lastVelRadPerSec, state.constraints.nominalVoltage),
-                config.moduleConfig.driveCurrentLimit)
-            availableTorque = config.moduleConfig.driveMotor.torque(currentDraw)
-            availableTorque = min(availableTorque, config.maxTorqueFriction)
-            forceAtCarpet = availableTorque / config.moduleConfig.wheelRadiusMeters
+            last_vel_rad_per_sec = last_vel / config.module_config.wheel_radius_meters
+            current_draw = min(
+                config.module_config.drive_motor.current(last_vel_rad_per_sec, state.constraints.nominal_voltage),
+                config.module_config.drive_current_limit)
+            available_torque = config.module_config.drive_motor.torque(current_draw)
+            available_torque = min(available_torque, config.max_torque_friction)
+            force_at_carpet = available_torque / config.module_config.wheel_radius_meters
 
-            forceVec = Translation2d(forceAtCarpet, state.moduleStates[m].fieldAngle + Rotation2d.from_degrees(180))
+            force_vec = Translation2d(force_at_carpet, state.module_states[m].field_angle + Rotation2d.from_degrees(180))
 
             # Add the module force vector to the robot force vector
-            linearForceVec = linearForceVec + forceVec
+            linear_force_vec = linear_force_vec + force_vec
 
             # Calculate the torque this module will apply to the robot
-            angleToModule = (state.moduleStates[m].fieldPos - state.pose.translation()).angle()
-            if forceVec.norm() <= 1e-6:
-                theta = Rotation2d() - angleToModule
+            angle_to_module = (state.module_states[m].field_pos - state.pose.translation()).angle()
+            if force_vec.norm() <= 1e-6:
+                theta = Rotation2d() - angle_to_module
             else:
-                theta = forceVec.angle() - angleToModule
-            totalTorque += forceAtCarpet * config.modulePivotDistance[m] * theta.sin()
+                theta = force_vec.angle() - angle_to_module
+            total_torque += force_at_carpet * config.module_pivot_distance[m] * theta.sin()
 
         # Use the robot accelerations to calculate how each module should accelerate
         # Even though kinematics is usually used for velocities, it can still
         # convert chassis accelerations to module accelerations
-        maxAngAccel = state.constraints.maxAngularAccelerationRpsSq
-        angularAccel = min(max(totalTorque / config.MOI, -maxAngAccel), maxAngAccel)
+        max_ang_accel = state.constraints.max_angular_acceleration_rps_sq
+        angular_accel = min(max(total_torque / config.MOI, -max_ang_accel), max_ang_accel)
 
-        accelVec = linearForceVec / config.massKG
-        maxAccel = state.constraints.maxAccelerationMpsSq
-        accel = accelVec.norm()
-        if accel > maxAccel:
-            accelVec = accelVec * (maxAccel / accel)
+        accel_vec = linear_force_vec / config.mass_kg
+        max_accel = state.constraints.max_acceleration_mps_sq
+        accel = accel_vec.norm()
+        if accel > max_accel:
+            accel_vec = accel_vec * (max_accel / accel)
 
-        chassisAccel = ChassisVelocities(accelVec.x, accelVec.y, angularAccel).to_robot_relative(state.pose.rotation())
-        accelStates = config.to_swerve_module_velocities(chassisAccel)
-        for m in range(config.numModules):
-            moduleAcceleration = abs(accelStates[m].velocity)
+        chassis_accel = ChassisVelocities(accel_vec.x, accel_vec.y, angular_accel).to_robot_relative(state.pose.rotation())
+        accel_states = config.to_swerve_module_velocities(chassis_accel)
+        for m in range(config.num_modules):
+            module_acceleration = abs(accel_states[m].velocity)
 
             # Calculate the module velocity at the current state
             # vf^2 = v0^2 + 2ad
-            maxVel = math.sqrt(abs(math.pow(nextState.moduleStates[m].velocity, 2) + (
-                    2 * moduleAcceleration * nextState.moduleStates[m].deltaPos)))
-            state.moduleStates[m].velocity = min(maxVel, state.moduleStates[m].velocity)
+            max_vel = math.sqrt(abs(math.pow(next_state.module_states[m].velocity, 2) + (
+                    2 * module_acceleration * next_state.module_states[m].delta_pos)))
+            state.module_states[m].velocity = min(max_vel, state.module_states[m].velocity)
 
         # Go over the modules again to make sure they take the same amount of time to reach the next state
-        maxDT = 0.0
-        realMaxDT = 0.0
-        for m in range(config.numModules):
-            prevRotDelta = state.moduleStates[m].angle - states[i - 1].moduleStates[m].angle
-            modVel = state.moduleStates[m].velocity
-            if modVel != 0.0:
-                dt = nextState.moduleStates[m].deltaPos / modVel
+        max_dt = 0.0
+        real_max_dt = 0.0
+        for m in range(config.num_modules):
+            prev_rot_delta = state.module_states[m].angle - states[i - 1].module_states[m].angle
+            mod_vel = state.module_states[m].velocity
+            if mod_vel != 0.0:
+                dt = next_state.module_states[m].delta_pos / mod_vel
 
                 if math.isfinite(dt):
-                    realMaxDT = max(realMaxDT, dt)
+                    real_max_dt = max(real_max_dt, dt)
 
-                    if abs(prevRotDelta.degrees()) < 60:
-                        maxDT = max(maxDT, dt)
+                    if abs(prev_rot_delta.degrees()) < 60:
+                        max_dt = max(max_dt, dt)
 
-        if maxDT == 0.0:
-            maxDT = realMaxDT
+        if max_dt == 0.0:
+            max_dt = real_max_dt
 
-        if maxDT > 0:
+        if max_dt > 0:
             # Recalculate all module velocities with the allowed DT
-            for m in range(config.numModules):
-                prevRotDelta = state.moduleStates[m].angle - states[i - 1].moduleStates[m].angle
-                if abs(prevRotDelta.degrees()) >= 60:
+            for m in range(config.num_modules):
+                prev_rot_delta = state.module_states[m].angle - states[i - 1].module_states[m].angle
+                if abs(prev_rot_delta.degrees()) >= 60:
                     continue
 
-                state.moduleStates[m].velocity = nextState.moduleStates[m].deltaPos / maxDT
+                state.module_states[m].velocity = next_state.module_states[m].delta_pos / max_dt
 
         # Use the calculated module velocities to calculate the robot speeds
-        desiredSpeeds = config.to_chassis_velocities(state.moduleStates)
+        desired_speeds = config.to_chassis_velocities(state.module_states)
 
-        maxChassisVel = state.constraints.maxVelocityMps
-        maxChassisAngVel = state.constraints.maxAngularVelocityRps
+        max_chassis_vel = state.constraints.max_velocity_mps
+        max_chassis_ang_vel = state.constraints.max_angular_velocity_rps
 
-        maxChassisVel = min(maxChassisVel, state.linearVelocity)
-        maxChassisAngVel = min(maxChassisAngVel, abs(state.fieldSpeeds.omega))
+        max_chassis_vel = min(max_chassis_vel, state.linear_velocity)
+        max_chassis_ang_vel = min(max_chassis_ang_vel, abs(state.field_speeds.omega))
 
-        _desaturate_wheel_velocities(state.moduleStates, desiredSpeeds, config.moduleConfig.maxDriveVelocityMPS,
-                               maxChassisVel, maxChassisAngVel)
+        _desaturate_wheel_velocities(state.module_states, desired_speeds, config.module_config.max_drive_velocity_mps,
+                               max_chassis_vel, max_chassis_ang_vel)
 
-        state.fieldSpeeds = config.to_chassis_velocities(state.moduleStates).to_field_relative(state.pose.rotation())
-        state.linearVelocity = math.hypot(state.fieldSpeeds.vx, state.fieldSpeeds.vy)
+        state.field_speeds = config.to_chassis_velocities(state.module_states).to_field_relative(state.pose.rotation())
+        state.linear_velocity = math.hypot(state.field_speeds.vx, state.field_speeds.vy)

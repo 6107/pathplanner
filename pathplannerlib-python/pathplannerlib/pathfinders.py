@@ -14,7 +14,7 @@ import json
 
 
 class Pathfinder:
-    def isNewPathAvailable(self) -> bool:
+    def is_new_path_available(self) -> bool:
         """
         Get if a new path has been calculated since the last time a path was retrieved
 
@@ -22,7 +22,7 @@ class Pathfinder:
         """
         raise NotImplementedError
 
-    def getCurrentPath(self, constraints: PathConstraints, goal_end_state: GoalEndState) -> Union[
+    def get_current_path(self, constraints: PathConstraints, goal_end_state: GoalEndState) -> Union[
         PathPlannerPath, None]:
         """
         Get the most recently calculated path
@@ -33,7 +33,7 @@ class Pathfinder:
         """
         raise NotImplementedError
 
-    def setStartPosition(self, start_position: Translation2d) -> None:
+    def set_start_position(self, start_position: Translation2d) -> None:
         """
         Set the start position to pathfind from
 
@@ -41,7 +41,7 @@ class Pathfinder:
         """
         raise NotImplementedError
 
-    def setGoalPosition(self, goal_position: Translation2d) -> None:
+    def set_goal_position(self, goal_position: Translation2d) -> None:
         """
         Set the goal position to pathfind to
 
@@ -49,7 +49,7 @@ class Pathfinder:
         """
         raise NotImplementedError
 
-    def setDynamicObstacles(self, obs: List[Tuple[Translation2d, Translation2d]],
+    def set_dynamic_obstacles(self, obs: List[Tuple[Translation2d, Translation2d]],
                             current_robot_pos: Translation2d) -> None:
         """
         Set the dynamic obstacles that should be avoided while pathfinding.
@@ -71,7 +71,7 @@ class GridPosition:
     def __hash__(self):
         return self.x * 1000 + self.y
 
-    def compareTo(self, o: GridPosition) -> int:
+    def compare_to(self, o: GridPosition) -> int:
         if self.x == o.x:
             if self.y == o.y:
                 return 0
@@ -84,100 +84,100 @@ class LocalADStar(Pathfinder):
     _SMOOTHING_CONTROL_PCT: float = 0.33
     _EPS: float = 2.5
 
-    _fieldLength: float = 16.54
-    _fieldWidth: float = 8.02
+    _field_length: float = 16.54
+    _field_width: float = 8.02
 
-    _nodeSize: float = 0.2
+    _node_size: float = 0.2
 
-    _nodesX: int = math.ceil(_fieldLength / _nodeSize)
-    _nodesY: int = math.ceil(_fieldWidth / _nodeSize)
+    _nodes_x: int = math.ceil(_field_length / _node_size)
+    _nodes_y: int = math.ceil(_field_width / _node_size)
 
     _g: Dict[GridPosition, float] = {}
     _rhs: Dict[GridPosition, float] = {}
     _open: Dict[GridPosition, Tuple[float, float]] = {}
     _incons: Dict[GridPosition, Tuple[float, float]] = {}
     _closed: Set[GridPosition] = set()
-    _staticObstacles: Set[GridPosition] = set()
-    _dynamicObstacles: Set[GridPosition] = set()
-    _requestObstacles: Set[GridPosition] = set()
+    _static_obstacles: Set[GridPosition] = set()
+    _dynamic_obstacles: Set[GridPosition] = set()
+    _request_obstacles: Set[GridPosition] = set()
 
-    _requestStart: GridPosition
-    _requestRealStartPos: Translation2d
-    _requestGoal: GridPosition
-    _requestRealGoalPos: Translation2d
+    _request_start: GridPosition
+    _request_real_start_pos: Translation2d
+    _request_goal: GridPosition
+    _request_real_goal_pos: Translation2d
 
     _eps: float
 
-    _planningThread: Thread
-    _requestMinor: bool = True
-    _requestMajor: bool = True
-    _requestReset: bool = True
-    _newPathAvailable: bool = True
+    _planning_thread: Thread
+    _request_minor: bool = True
+    _request_major: bool = True
+    _request_reset: bool = True
+    _new_path_available: bool = True
 
-    _pathLock: RLock = RLock()
-    _requestLock: RLock = RLock()
+    _path_lock: RLock = RLock()
+    _request_lock: RLock = RLock()
 
-    _currentWaypoints: List[Waypoint] = []
-    _currentPathFull: List[GridPosition] = []
+    _current_waypoints: List[Waypoint] = []
+    _current_path_full: List[GridPosition] = []
 
     def __init__(self):
-        self._planningThread = Thread(target=self._runThread, daemon=True)
+        self._planning_thread = Thread(target=self._run_thread, daemon=True)
 
-        self._requestStart = GridPosition(0, 0)
-        self._requestRealStartPos = Translation2d(0, 0)
-        self._requestGoal = GridPosition(0, 0)
-        self._requestRealGoalPos = Translation2d(0, 0)
+        self._request_start = GridPosition(0, 0)
+        self._request_real_start_pos = Translation2d(0, 0)
+        self._request_goal = GridPosition(0, 0)
+        self._request_real_goal_pos = Translation2d(0, 0)
 
-        self._staticObstacles.clear()
-        self._dynamicObstacles.clear()
+        self._static_obstacles.clear()
+        self._dynamic_obstacles.clear()
 
         try:
-            filePath = os.path.join(get_deploy_directory(), 'pathplanner', 'navgrid.json')
+            file_path = os.path.join(get_deploy_directory(), 'pathplanner', 'navgrid.json')
 
-            with open(filePath, 'r') as f:
+            with open(file_path, 'r') as f:
                 navgrid_json = json.loads(f.read())
 
-                self._nodeSize = float(navgrid_json['nodeSizeMeters'])
+                self._node_size = float(navgrid_json['nodeSizeMeters'])
                 grid = navgrid_json['grid']
 
-                self._nodesY = len(grid)
+                self._nodes_y = len(grid)
                 for row in range(len(grid)):
-                    rowArr = grid[row]
+                    row_arr = grid[row]
                     if row == 0:
-                        self._nodesX = len(rowArr)
-                    for col in range(len(rowArr)):
-                        isObstacle = rowArr[col]
-                        if isObstacle:
-                            self._staticObstacles.add(GridPosition(col, row))
+                        self._nodes_x = len(row_arr)
+                    for col in range(len(row_arr)):
+                        is_obstacle = row_arr[col]
+                        if is_obstacle:
+                            self._static_obstacles.add(GridPosition(col, row))
 
-                fieldSize = navgrid_json['field_size']
-                self._fieldLength = fieldSize['x']
-                self._fieldWidth = fieldSize['y']
+                field_size = navgrid_json['field_size']
+                self._field_length = field_size['x']
+                self._field_width = field_size['y']
         except:
             # Do nothing, use defaults
             pass
 
-        self._requestObstacles.clear()
-        self._requestObstacles.update(self._staticObstacles)
-        self._requestObstacles.update(self._dynamicObstacles)
+        self._request_obstacles.clear()
+        self._request_obstacles.update(self._static_obstacles)
+        self._request_obstacles.update(self._dynamic_obstacles)
 
-        self._requestReset = True
-        self._requestMinor = True
-        self._requestMajor = True
+        self._request_reset = True
+        self._request_minor = True
+        self._request_major = True
 
-        self._newPathAvailable = False
+        self._new_path_available = False
 
-        self._planningThread.start()
+        self._planning_thread.start()
 
-    def isNewPathAvailable(self) -> bool:
+    def is_new_path_available(self) -> bool:
         """
         Get if a new path has been calculated since the last time a path was retrieved
 
         :return: True if a new path is available
         """
-        return self._newPathAvailable
+        return self._new_path_available
 
-    def getCurrentPath(self, constraints: PathConstraints, goal_end_state: GoalEndState) -> Union[
+    def get_current_path(self, constraints: PathConstraints, goal_end_state: GoalEndState) -> Union[
         PathPlannerPath, None]:
         """
         Get the most recently calculated path
@@ -186,54 +186,54 @@ class LocalADStar(Pathfinder):
         :param goal_end_state: The goal end state to use when creating the path
         :return: The PathPlannerPath created from the points calculated by the pathfinder
         """
-        self._pathLock.acquire()
-        waypoints = [w for w in self._currentWaypoints]
-        self._pathLock.release()
+        self._path_lock.acquire()
+        waypoints = [w for w in self._current_waypoints]
+        self._path_lock.release()
 
-        self._newPathAvailable = False
+        self._new_path_available = False
 
         if len(waypoints) < 2:
             return None
 
         return PathPlannerPath(waypoints, constraints, None, goal_end_state)
 
-    def setStartPosition(self, start_position: Translation2d) -> None:
+    def set_start_position(self, start_position: Translation2d) -> None:
         """
         Set the start position to pathfind from
 
         :param start_position: Start position on the field. If this is within an obstacle it will be moved to the nearest non-obstacle node.
         """
-        gridPos = self._findClosestNonObstacle(self._getGridPos(start_position), self._requestObstacles)
+        grid_pos = self._find_closest_non_obstacle(self._get_grid_pos(start_position), self._request_obstacles)
 
-        if gridPos is not None and gridPos != self._requestStart:
-            self._requestLock.acquire()
-            self._requestStart = gridPos
-            self._requestRealStartPos = start_position
+        if grid_pos is not None and grid_pos != self._request_start:
+            self._request_lock.acquire()
+            self._request_start = grid_pos
+            self._request_real_start_pos = start_position
 
-            self._requestMinor = True
-            self._newPathAvailable = False
-            self._requestLock.release()
+            self._request_minor = True
+            self._new_path_available = False
+            self._request_lock.release()
 
-    def setGoalPosition(self, goal_position: Translation2d) -> None:
+    def set_goal_position(self, goal_position: Translation2d) -> None:
         """
         Set the goal position to pathfind to
 
         :param goal_position: Goal position on the field. f this is within an obstacle it will be moved to the nearest non-obstacle node.
         """
-        gridPos = self._findClosestNonObstacle(self._getGridPos(goal_position), self._requestObstacles)
+        grid_pos = self._find_closest_non_obstacle(self._get_grid_pos(goal_position), self._request_obstacles)
 
-        if gridPos is not None:
-            self._requestLock.acquire()
-            self._requestGoal = gridPos
-            self._requestRealGoalPos = goal_position
+        if grid_pos is not None:
+            self._request_lock.acquire()
+            self._request_goal = grid_pos
+            self._request_real_goal_pos = goal_position
 
-            self._requestMinor = True
-            self._requestMajor = True
-            self._requestReset = True
-            self._newPathAvailable = False
-            self._requestLock.release()
+            self._request_minor = True
+            self._request_major = True
+            self._request_reset = True
+            self._new_path_available = False
+            self._request_lock.release()
 
-    def setDynamicObstacles(self, obs: List[Tuple[Translation2d, Translation2d]],
+    def set_dynamic_obstacles(self, obs: List[Tuple[Translation2d, Translation2d]],
                             current_robot_pos: Translation2d) -> None:
         """
         Set the dynamic obstacles that should be avoided while pathfinding.
@@ -241,93 +241,93 @@ class LocalADStar(Pathfinder):
         :param obs: A List of Translation2d pairs representing obstacles. Each Translation2d represents opposite corners of a bounding box.
         :param current_robot_pos: The current position of the robot. This is needed to change the start position of the path to properly avoid obstacles
         """
-        newObs = set()
+        new_obs = set()
 
         for obstacle in obs:
-            gridPos1 = self._getGridPos(obstacle[0])
-            gridPos2 = self._getGridPos(obstacle[1])
+            grid_pos1 = self._get_grid_pos(obstacle[0])
+            grid_pos2 = self._get_grid_pos(obstacle[1])
 
-            minX = min(gridPos1.x, gridPos2.x)
-            maxX = max(gridPos1.x, gridPos2.x)
+            min_x = min(grid_pos1.x, grid_pos2.x)
+            max_x = max(grid_pos1.x, grid_pos2.x)
 
-            minY = min(gridPos1.y, gridPos2.y)
-            maxY = max(gridPos1.y, gridPos2.y)
+            min_y = min(grid_pos1.y, grid_pos2.y)
+            max_y = max(grid_pos1.y, grid_pos2.y)
 
-            for x in range(minX, maxX + 1):
-                for y in range(minY, maxY + 1):
-                    newObs.add(GridPosition(x, y))
+            for x in range(min_x, max_x + 1):
+                for y in range(min_y, max_y + 1):
+                    new_obs.add(GridPosition(x, y))
 
-        self._dynamicObstacles.clear()
-        self._dynamicObstacles.update(newObs)
-        self._requestLock.acquire()
-        self._requestObstacles.clear()
-        self._requestObstacles.update(self._staticObstacles)
-        self._requestObstacles.update(self._dynamicObstacles)
-        self._requestLock.release()
+        self._dynamic_obstacles.clear()
+        self._dynamic_obstacles.update(new_obs)
+        self._request_lock.acquire()
+        self._request_obstacles.clear()
+        self._request_obstacles.update(self._static_obstacles)
+        self._request_obstacles.update(self._dynamic_obstacles)
+        self._request_lock.release()
 
-        self._pathLock.acquire()
+        self._path_lock.acquire()
         recalculate = False
-        for pos in self._currentPathFull:
-            if pos in self._requestObstacles:
+        for pos in self._current_path_full:
+            if pos in self._request_obstacles:
                 recalculate = True
                 break
-        self._pathLock.release()
+        self._path_lock.release()
 
         if recalculate:
-            self.setStartPosition(current_robot_pos)
-            self.setGoalPosition(self._requestRealGoalPos)
+            self.set_start_position(current_robot_pos)
+            self.set_goal_position(self._request_real_goal_pos)
 
-    def _runThread(self) -> None:
+    def _run_thread(self) -> None:
         while True:
             try:
-                self._requestLock.acquire()
-                reset = self._requestReset
-                minor = self._requestMinor
-                major = self._requestMajor
-                start = self._requestStart
-                realStart = self._requestRealStartPos
-                goal = self._requestGoal
-                realGoal = self._requestRealGoalPos
+                self._request_lock.acquire()
+                reset = self._request_reset
+                minor = self._request_minor
+                major = self._request_major
+                start = self._request_start
+                real_start = self._request_real_start_pos
+                goal = self._request_goal
+                real_goal = self._request_real_goal_pos
                 obstacles = set()
-                obstacles.update(self._requestObstacles)
+                obstacles.update(self._request_obstacles)
 
                 # Change the request booleans based on what will be done this loop
                 if reset:
-                    self._requestReset = False
+                    self._request_reset = False
 
                 if minor:
-                    self._requestMinor = False
+                    self._request_minor = False
                 elif major and (self._eps - 0.5) <= 1.0:
-                    self._requestMajor = False
-                self._requestLock.release()
+                    self._request_major = False
+                self._request_lock.release()
 
                 if reset or minor or major:
-                    self._doWork(reset, minor, major, start, goal, realStart, realGoal, obstacles)
+                    self._do_work(reset, minor, major, start, goal, real_start, real_goal, obstacles)
                 else:
                     time.sleep(0.01)
             except:
                 # Something messed up. Reset and hope for the best
-                self._requestLock.acquire()
-                self._requestReset = True
-                self._requestLock.release()
+                self._request_lock.acquire()
+                self._request_reset = True
+                self._request_lock.release()
 
-    def _doWork(self, needs_reset: bool, do_minor: bool, do_major: bool, s_start: GridPosition, s_goal: GridPosition,
+    def _do_work(self, needs_reset: bool, do_minor: bool, do_major: bool, s_start: GridPosition, s_goal: GridPosition,
                 real_start_pos: Translation2d, real_goal_pos: Translation2d, obstacles: Set[GridPosition]) -> None:
         if needs_reset:
             self._reset(s_start, s_goal)
 
         if do_minor:
-            self._computeOrImprovePath(s_start, s_goal, obstacles)
+            self._compute_or_improve_path(s_start, s_goal, obstacles)
 
-            pathPositions = self._extractPath(s_start, s_goal, obstacles)
-            waypoints = self._createWaypoints(pathPositions, real_start_pos, real_goal_pos, obstacles)
+            path_positions = self._extract_path(s_start, s_goal, obstacles)
+            waypoints = self._create_waypoints(path_positions, real_start_pos, real_goal_pos, obstacles)
 
-            self._pathLock.acquire()
-            self._currentPathFull = pathPositions
-            self._currentWaypoints = waypoints
-            self._pathLock.release()
+            self._path_lock.acquire()
+            self._current_path_full = path_positions
+            self._current_waypoints = waypoints
+            self._path_lock.release()
 
-            self._newPathAvailable = False
+            self._new_path_available = False
         elif do_major:
             if self._eps > 1.0:
                 self._eps -= 0.5
@@ -336,19 +336,19 @@ class LocalADStar(Pathfinder):
                 for key in self._open:
                     self._open[key] = self._key(key, s_start)
                 self._closed.clear()
-                self._computeOrImprovePath(s_start, s_goal, obstacles)
+                self._compute_or_improve_path(s_start, s_goal, obstacles)
 
-                pathPositions = self._extractPath(s_start, s_goal, obstacles)
-                waypoints = self._createWaypoints(pathPositions, real_start_pos, real_goal_pos, obstacles)
+                path_positions = self._extract_path(s_start, s_goal, obstacles)
+                waypoints = self._create_waypoints(path_positions, real_start_pos, real_goal_pos, obstacles)
 
-                self._pathLock.acquire()
-                self._currentPathFull = pathPositions
-                self._currentWaypoints = waypoints
-                self._pathLock.release()
+                self._path_lock.acquire()
+                self._current_path_full = path_positions
+                self._current_waypoints = waypoints
+                self._path_lock.release()
 
-                self._newPathAvailable = True
+                self._new_path_available = True
 
-    def _extractPath(self, s_start: GridPosition, s_goal: GridPosition, obstacles: Set[GridPosition]) -> List[
+    def _extract_path(self, s_start: GridPosition, s_goal: GridPosition, obstacles: Set[GridPosition]) -> List[
         GridPosition]:
         if s_goal == s_start:
             return []
@@ -358,13 +358,13 @@ class LocalADStar(Pathfinder):
         s = s_start
 
         for k in range(200):
-            gList = {}
+            g_list = {}
 
-            for x in self._getOpenNeighbors(s, obstacles):
-                gList[x] = self._g[x]
+            for x in self._get_open_neighbors(s, obstacles):
+                g_list[x] = self._g[x]
 
             min_entry = (s_goal, float('inf'))
-            for key, val in gList.items():
+            for key, val in g_list.items():
                 if val < min_entry[1]:
                     min_entry = (key, val)
             s = min_entry[0]
@@ -375,53 +375,53 @@ class LocalADStar(Pathfinder):
 
         return path
 
-    def _createWaypoints(self, path: List[GridPosition], real_start_pos: Translation2d,
+    def _create_waypoints(self, path: List[GridPosition], real_start_pos: Translation2d,
                          real_goal_pos: Translation2d, obstacles: Set[GridPosition]) -> List[Waypoint]:
         if len(path) == 0:
             return []
 
-        simplifiedPath = [path[0]]
+        simplified_path = [path[0]]
         for i in range(1, len(path) - 1):
-            if not self._walkable(simplifiedPath[-1], path[i + 1], obstacles):
-                simplifiedPath.append(path[i])
-        simplifiedPath.append(path[-1])
+            if not self._walkable(simplified_path[-1], path[i + 1], obstacles):
+                simplified_path.append(path[i])
+        simplified_path.append(path[-1])
 
-        fieldPosPath = [self._gridPosToTranslation2d(pos) for pos in simplifiedPath]
+        field_pos_path = [self._grid_pos_to_translation2d(pos) for pos in simplified_path]
 
         # Replace start and end positions with their real positions
-        fieldPosPath[0] = real_start_pos
-        fieldPosPath[-1] = real_goal_pos
+        field_pos_path[0] = real_start_pos
+        field_pos_path[-1] = real_goal_pos
 
-        if len(fieldPosPath) < 2:
+        if len(field_pos_path) < 2:
             return []
 
-        pathPoses = [Pose2d(fieldPosPath[0], (fieldPosPath[1] - fieldPosPath[0]).angle())]
-        for i in range(1, len(fieldPosPath) - 1):
-            last = fieldPosPath[i - 1]
-            current = fieldPosPath[i]
-            next = fieldPosPath[i + 1]
+        path_poses = [Pose2d(field_pos_path[0], (field_pos_path[1] - field_pos_path[0]).angle())]
+        for i in range(1, len(field_pos_path) - 1):
+            last = field_pos_path[i - 1]
+            current = field_pos_path[i]
+            next = field_pos_path[i + 1]
 
             anchor1 = ((current - last) * LocalADStar._SMOOTHING_ANCHOR_PCT) + last
             heading1 = (current - last).angle()
             anchor2 = ((current - next) * LocalADStar._SMOOTHING_ANCHOR_PCT) + next
             heading2 = (next - anchor2).angle()
 
-            pathPoses.append(Pose2d(anchor1, heading1))
-            pathPoses.append(Pose2d(anchor2, heading2))
+            path_poses.append(Pose2d(anchor1, heading1))
+            path_poses.append(Pose2d(anchor2, heading2))
 
-        pathPoses.append(Pose2d(
-            fieldPosPath[-1],
-            (fieldPosPath[-1] - fieldPosPath[-2]).angle()
+        path_poses.append(Pose2d(
+            field_pos_path[-1],
+            (field_pos_path[-1] - field_pos_path[-2]).angle()
         ))
 
-        return PathPlannerPath.waypointsFromPoses(pathPoses)
+        return PathPlannerPath.waypoints_from_poses(path_poses)
 
-    def _findClosestNonObstacle(self, pos: GridPosition, obstacles: Set[GridPosition]) -> Union[GridPosition, None]:
+    def _find_closest_non_obstacle(self, pos: GridPosition, obstacles: Set[GridPosition]) -> Union[GridPosition, None]:
         if pos not in obstacles:
             return pos
 
         visited = set()
-        queue = [p for p in self._getAllNeighbors(pos)]
+        queue = [p for p in self._get_all_neighbors(pos)]
 
         while len(queue) > 0:
             check = queue.pop(0)
@@ -429,7 +429,7 @@ class LocalADStar(Pathfinder):
                 return check
             visited.add(check)
 
-            for neighbor in self._getAllNeighbors(check):
+            for neighbor in self._get_all_neighbors(check):
                 if neighbor not in visited and neighbor not in queue:
                     queue.append(neighbor)
 
@@ -446,8 +446,8 @@ class LocalADStar(Pathfinder):
         x = x0
         y = y0
         n = 1 + dx + dy
-        xInc = 1 if x1 > x0 else -1
-        yInc = 1 if y1 > y0 else -1
+        x_inc = 1 if x1 > x0 else -1
+        y_inc = 1 if y1 > y0 else -1
         error = dx - dy
         dx *= 2
         dy *= 2
@@ -457,14 +457,14 @@ class LocalADStar(Pathfinder):
                 return False
 
             if error > 0:
-                x += xInc
+                x += x_inc
                 error -= dy
             elif error < 0:
-                y += yInc
+                y += y_inc
                 error += dx
             else:
-                x += xInc
-                y += yInc
+                x += x_inc
+                y += y_inc
                 error -= dy
                 error += dx
                 n -= 1
@@ -480,8 +480,8 @@ class LocalADStar(Pathfinder):
         self._incons.clear()
         self._closed.clear()
 
-        for x in range(self._nodesX):
-            for y in range(self._nodesY):
+        for x in range(self._nodes_x):
+            for y in range(self._nodes_y):
                 self._g[GridPosition(x, y)] = float('inf')
                 self._rhs[GridPosition(x, y)] = float('inf')
 
@@ -491,9 +491,9 @@ class LocalADStar(Pathfinder):
 
         self._open[s_goal] = self._key(s_goal, s_start)
 
-    def _computeOrImprovePath(self, s_start: GridPosition, s_goal: GridPosition, obstacles: Set[GridPosition]) -> None:
+    def _compute_or_improve_path(self, s_start: GridPosition, s_goal: GridPosition, obstacles: Set[GridPosition]) -> None:
         while True:
-            sv = self._topKey()
+            sv = self._top_key()
 
             if sv is None:
                 break
@@ -501,7 +501,7 @@ class LocalADStar(Pathfinder):
             s = sv[0]
             v = sv[1]
 
-            if self._comparePair(v, self._key(s_start, s_start)) >= 0 and self._rhs[s_start] == self._g[s_start]:
+            if self._compare_pair(v, self._key(s_start, s_start)) >= 0 and self._rhs[s_start] == self._g[s_start]:
                 break
 
             self._open.pop(s)
@@ -510,20 +510,20 @@ class LocalADStar(Pathfinder):
                 self._g[s] = self._rhs[s]
                 self._closed.add(s)
 
-                for sn in self._getOpenNeighbors(s, obstacles):
-                    self._updateState(sn, s_start, s_goal, obstacles)
+                for sn in self._get_open_neighbors(s, obstacles):
+                    self._update_state(sn, s_start, s_goal, obstacles)
             else:
                 self._g[s] = float('inf')
-                for sn in self._getOpenNeighbors(s, obstacles):
-                    self._updateState(sn, s_start, s_goal, obstacles)
-                self._updateState(s, s_start, s_goal, obstacles)
+                for sn in self._get_open_neighbors(s, obstacles):
+                    self._update_state(sn, s_start, s_goal, obstacles)
+                self._update_state(s, s_start, s_goal, obstacles)
 
-    def _updateState(self, s: GridPosition, s_start: GridPosition, s_goal: GridPosition,
+    def _update_state(self, s: GridPosition, s_start: GridPosition, s_goal: GridPosition,
                      obstacles: Set[GridPosition]) -> None:
         if s != s_goal:
             self._rhs[s] = float('inf')
 
-            for x in self._getOpenNeighbors(s, obstacles):
+            for x in self._get_open_neighbors(s, obstacles):
                 self._rhs[s] = min(self._rhs[s], self._g[x] + self._cost(s, x, obstacles))
 
         if s in self._open:
@@ -536,11 +536,11 @@ class LocalADStar(Pathfinder):
                 self._incons[s] = (0.0, 0.0)
 
     def _cost(self, s_start: GridPosition, s_goal: GridPosition, obstacles: Set[GridPosition]) -> float:
-        if self._isCollision(s_start, s_goal, obstacles):
+        if self._is_collision(s_start, s_goal, obstacles):
             return float('inf')
         return self._heuristic(s_start, s_goal)
 
-    def _isCollision(self, s_start: GridPosition, s_end: GridPosition, obstacles: Set[GridPosition]) -> bool:
+    def _is_collision(self, s_start: GridPosition, s_end: GridPosition, obstacles: Set[GridPosition]) -> bool:
         if s_start in obstacles or s_end in obstacles:
             return True
 
@@ -554,24 +554,24 @@ class LocalADStar(Pathfinder):
             return s1 in obstacles or s2 in obstacles
         return False
 
-    def _getOpenNeighbors(self, s: GridPosition, obstacles: Set[GridPosition]) -> List[GridPosition]:
+    def _get_open_neighbors(self, s: GridPosition, obstacles: Set[GridPosition]) -> List[GridPosition]:
         ret = []
 
-        for xMove in range(-1, 2):
-            for yMove in range(-1, 2):
-                sNext = GridPosition(s.x + xMove, s.y + yMove)
-                if sNext not in obstacles and 0 <= sNext.x < self._nodesX and 0 <= sNext.y < self._nodesY:
-                    ret.append(sNext)
+        for x_move in range(-1, 2):
+            for y_move in range(-1, 2):
+                s_next = GridPosition(s.x + x_move, s.y + y_move)
+                if s_next not in obstacles and 0 <= s_next.x < self._nodes_x and 0 <= s_next.y < self._nodes_y:
+                    ret.append(s_next)
         return ret
 
-    def _getAllNeighbors(self, s: GridPosition) -> List[GridPosition]:
+    def _get_all_neighbors(self, s: GridPosition) -> List[GridPosition]:
         ret = []
 
-        for xMove in range(-1, 2):
-            for yMove in range(-1, 2):
-                sNext = GridPosition(s.x + xMove, s.y + yMove)
-                if 0 <= sNext.x < self._nodesX and 0 <= sNext.y < self._nodesY:
-                    ret.append(sNext)
+        for x_move in range(-1, 2):
+            for y_move in range(-1, 2):
+                s_next = GridPosition(s.x + x_move, s.y + y_move)
+                if 0 <= s_next.x < self._nodes_x and 0 <= s_next.y < self._nodes_y:
+                    ret.append(s_next)
         return ret
 
     def _key(self, s: GridPosition, s_start: GridPosition) -> Tuple[float, float]:
@@ -580,10 +580,10 @@ class LocalADStar(Pathfinder):
         else:
             return self._g[s] + self._heuristic(s_start, s), self._g[s]
 
-    def _topKey(self) -> Union[Tuple[GridPosition, Tuple[float, float]], None]:
+    def _top_key(self) -> Union[Tuple[GridPosition, Tuple[float, float]], None]:
         min_key = None
         for k, v in self._open.items():
-            if min_key is None or self._comparePair(v, self._open[min_key]) < 0:
+            if min_key is None or self._compare_pair(v, self._open[min_key]) < 0:
                 min_key = k
 
         if min_key is None:
@@ -594,7 +594,7 @@ class LocalADStar(Pathfinder):
     def _heuristic(self, s_start: GridPosition, s_goal: GridPosition) -> float:
         return math.hypot(s_goal.x - s_start.x, s_goal.y - s_start.y)
 
-    def _comparePair(self, a: Tuple[float, float], b: Tuple[float, float]) -> int:
+    def _compare_pair(self, a: Tuple[float, float], b: Tuple[float, float]) -> int:
         if a[0] == b[0]:
             if a[1] == b[1]:
                 return 0
@@ -603,12 +603,12 @@ class LocalADStar(Pathfinder):
         else:
             return -1 if a[0] < b[0] else 1
 
-    def _getGridPos(self, pos: Translation2d) -> GridPosition:
-        x = math.floor(pos.x / self._nodeSize)
-        y = math.floor(pos.y / self._nodeSize)
+    def _get_grid_pos(self, pos: Translation2d) -> GridPosition:
+        x = math.floor(pos.x / self._node_size)
+        y = math.floor(pos.y / self._node_size)
 
         return GridPosition(x, y)
 
-    def _gridPosToTranslation2d(self, pos: GridPosition) -> Translation2d:
-        return Translation2d((pos.x * self._nodeSize) + (self._nodeSize / 2.0),
-                             (pos.y * self._nodeSize) + (self._nodeSize / 2.0))
+    def _grid_pos_to_translation2d(self, pos: GridPosition) -> Translation2d:
+        return Translation2d((pos.x * self._node_size) + (self._node_size / 2.0),
+                             (pos.y * self._node_size) + (self._node_size / 2.0))

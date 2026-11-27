@@ -21,38 +21,38 @@ import hal
 
 
 class NamedCommands:
-    _namedCommands: dict = {}
+    _named_commands: dict = {}
 
     @staticmethod
-    def registerCommand(name: str, command: Command) -> None:
+    def register_command(name: str, command: Command) -> None:
         """
         Registers a command with the given name
 
         :param name: the name of the command
         :param command: the command to register
         """
-        NamedCommands._namedCommands[name] = command
+        NamedCommands._named_commands[name] = command
 
     @staticmethod
-    def hasCommand(name: str) -> bool:
+    def has_command(name: str) -> bool:
         """
         Returns whether a command with the given name has been registered.
 
         :param name: the name of the command to check
         :return: true if a command with the given name has been registered, false otherwise
         """
-        return name in NamedCommands._namedCommands
+        return name in NamedCommands._named_commands
 
     @staticmethod
-    def getCommand(name: str) -> Command:
+    def get_command(name: str) -> Command:
         """
         Returns the command with the given name.
 
         :param name: the name of the command to get
         :return: the command with the given name, wrapped in a functional command, or a none command if it has not been registered
         """
-        if NamedCommands.hasCommand(name):
-            return CommandUtil.wrappedEventCommand(NamedCommands._namedCommands[name])
+        if NamedCommands.has_command(name):
+            return CommandUtil.wrapped_event_command(NamedCommands._named_commands[name])
         else:
             report_warning(
                 f"PathPlanner attempted to create a command '{name}' that has not been registered with NamedCommands.registerCommand",
@@ -62,10 +62,10 @@ class NamedCommands:
 
 class CommandUtil:
     @staticmethod
-    def wrappedEventCommand(event_command: Command) -> Command:
+    def wrapped_event_command(event_command: Command) -> Command:
         """
         Wraps a command with a functional command that calls the command's initialize, execute, end,
-        and isFinished methods. This allows a command in the event map to be reused multiple times in
+        and is_finished methods. This allows a command in the event map to be reused multiple times in
         different command groups
 
         :param event_command: the command to wrap
@@ -80,7 +80,7 @@ class CommandUtil:
         )
 
     @staticmethod
-    def commandFromJson(command_json: dict, load_choreo_paths: bool, mirror: bool) -> Command:
+    def command_from_json(command_json: dict, load_choreo_paths: bool, mirror: bool) -> Command:
         """
         Builds a command from the given json object
 
@@ -93,73 +93,73 @@ class CommandUtil:
         data = command_json['data']
 
         if cmd_type == 'wait':
-            return CommandUtil._waitCommandFromData(data)
+            return CommandUtil._wait_command_from_data(data)
         elif cmd_type == 'named':
-            return CommandUtil._namedCommandFromData(data)
+            return CommandUtil._named_command_from_data(data)
         elif cmd_type == 'path':
-            return CommandUtil._pathCommandFromData(data, load_choreo_paths, mirror)
+            return CommandUtil._path_command_from_data(data, load_choreo_paths, mirror)
         elif cmd_type == 'sequential':
-            return CommandUtil._sequentialGroupFromData(data, load_choreo_paths, mirror)
+            return CommandUtil._sequential_group_from_data(data, load_choreo_paths, mirror)
         elif cmd_type == 'parallel':
-            return CommandUtil._parallelGroupFromData(data, load_choreo_paths, mirror)
+            return CommandUtil._parallel_group_from_data(data, load_choreo_paths, mirror)
         elif cmd_type == 'race':
-            return CommandUtil._raceGroupFromData(data, load_choreo_paths, mirror)
+            return CommandUtil._race_group_from_data(data, load_choreo_paths, mirror)
         elif cmd_type == 'deadline':
-            return CommandUtil._deadlineGroupFromData(data, load_choreo_paths, mirror)
+            return CommandUtil._deadline_group_from_data(data, load_choreo_paths, mirror)
 
         return cmd.none()
 
     @staticmethod
-    def _waitCommandFromData(data_json: dict) -> Command:
-        waitJson = data_json['waitTime']
-        if waitJson is dict:
+    def _wait_command_from_data(data_json: dict) -> Command:
+        wait_json = data_json['waitTime']
+        if wait_json is dict:
             # Choreo expression
-            return cmd.wait_seconds(float(waitJson['val']))
+            return cmd.wait_seconds(float(wait_json['val']))
         else:
-            return cmd.wait_seconds(float(waitJson))
+            return cmd.wait_seconds(float(wait_json))
 
     @staticmethod
-    def _namedCommandFromData(data_json: dict) -> Command:
+    def _named_command_from_data(data_json: dict) -> Command:
         name = str(data_json['name'])
-        return NamedCommands.getCommand(name)
+        return NamedCommands.get_command(name)
 
     @staticmethod
-    def _pathCommandFromData(data_json: dict, load_choreo_paths: bool, mirror: bool) -> Command:
-        pathName = str(data_json['pathName'])
+    def _path_command_from_data(data_json: dict, load_choreo_paths: bool, mirror: bool) -> Command:
+        path_name = str(data_json['pathName'])
 
-        path = PathPlannerPath.fromChoreoTrajectory(pathName) if load_choreo_paths else PathPlannerPath.fromPathFile(pathName)
+        path = PathPlannerPath.from_choreo_trajectory(path_name) if load_choreo_paths else PathPlannerPath.from_path_file(path_name)
         if mirror:
-            path = path.mirrorPath()
-        return AutoBuilder.followPath(path)
+            path = path.mirror_path()
+        return AutoBuilder.follow_path(path)
 
     @staticmethod
-    def _sequentialGroupFromData(data_json: dict, load_choreo_paths: bool, mirror: bool) -> Command:
-        commands = [CommandUtil.commandFromJson(cmd_json, load_choreo_paths, mirror) for cmd_json in data_json['commands']]
+    def _sequential_group_from_data(data_json: dict, load_choreo_paths: bool, mirror: bool) -> Command:
+        commands = [CommandUtil.command_from_json(cmd_json, load_choreo_paths, mirror) for cmd_json in data_json['commands']]
         return cmd.sequence(*commands)
 
     @staticmethod
-    def _parallelGroupFromData(data_json: dict, load_choreo_paths: bool, mirror: bool) -> Command:
-        commands = [CommandUtil.commandFromJson(cmd_json, load_choreo_paths, mirror) for cmd_json in data_json['commands']]
+    def _parallel_group_from_data(data_json: dict, load_choreo_paths: bool, mirror: bool) -> Command:
+        commands = [CommandUtil.command_from_json(cmd_json, load_choreo_paths, mirror) for cmd_json in data_json['commands']]
         return cmd.parallel(*commands)
 
     @staticmethod
-    def _raceGroupFromData(data_json: dict, load_choreo_paths: bool, mirror: bool) -> Command:
-        commands = [CommandUtil.commandFromJson(cmd_json, load_choreo_paths, mirror) for cmd_json in data_json['commands']]
+    def _race_group_from_data(data_json: dict, load_choreo_paths: bool, mirror: bool) -> Command:
+        commands = [CommandUtil.command_from_json(cmd_json, load_choreo_paths, mirror) for cmd_json in data_json['commands']]
         return cmd.race(*commands)
 
     @staticmethod
-    def _deadlineGroupFromData(data_json: dict, load_choreo_paths: bool, mirror: bool) -> Command:
-        commands = [CommandUtil.commandFromJson(cmd_json, load_choreo_paths, mirror) for cmd_json in data_json['commands']]
+    def _deadline_group_from_data(data_json: dict, load_choreo_paths: bool, mirror: bool) -> Command:
+        commands = [CommandUtil.command_from_json(cmd_json, load_choreo_paths, mirror) for cmd_json in data_json['commands']]
         return cmd.deadline(*commands)
 
 
 class PathPlannerAuto(Command):
-    _autoCommand: Command
-    _startingPose: Pose2d
+    _auto_command: Command
+    _starting_pose: Pose2d
 
-    _autoLoop: EventLoop
+    _auto_loop: EventLoop
     _timer: Timer
-    _isRunning: bool = False
+    _is_running: bool = False
 
     _instances: int = 0
 
@@ -174,12 +174,12 @@ class PathPlannerAuto(Command):
         """
         super().__init__()
 
-        if not AutoBuilder.isConfigured():
+        if not AutoBuilder.is_configured():
             raise RuntimeError('AutoBuilder was not configured before attempting to load a PathPlannerAuto from file')
 
-        filePath = os.path.join(get_deploy_directory(), 'pathplanner', 'autos', auto_name + '.auto')
+        file_path = os.path.join(get_deploy_directory(), 'pathplanner', 'autos', auto_name + '.auto')
 
-        with open(filePath, 'r') as f:
+        with open(file_path, 'r') as f:
             auto_json = json.loads(f.read())
 
             version = str(auto_json['version'])
@@ -190,95 +190,95 @@ class PathPlannerAuto(Command):
                                    + ".auto'. Actual: '" + version
                                    + "' Expected: '2025.X'")
 
-            self._initFromJson(auto_json, mirror)
+            self._init_from_json(auto_json, mirror)
 
-        self.add_requirements(*self._autoCommand.get_requirements())
+        self.add_requirements(*self._auto_command.get_requirements())
         self.set_name(auto_name)
 
-        self._autoLoop = EventLoop()
+        self._auto_loop = EventLoop()
         self.timer = Timer()
 
         PathPlannerAuto._instances += 1
         hal.report_usage("PathPlanner/PathPlannerAuto", PathPlannerAuto._instances, "")
 
-    def _initFromJson(self, auto_json: dict, mirror: bool):
-        commandJson = auto_json['command']
-        choreoAuto = 'choreoAuto' in auto_json and bool(auto_json['choreoAuto'])
-        command = CommandUtil.commandFromJson(commandJson, choreoAuto, mirror)
-        resetOdom = 'resetOdom' in auto_json and bool(auto_json['resetOdom'])
-        pathsInAuto = PathPlannerAuto._pathsFromCommandJson(commandJson, choreoAuto)
-        if len(pathsInAuto) > 0:
-            path0 = pathsInAuto[0]
+    def _init_from_json(self, auto_json: dict, mirror: bool):
+        command_json = auto_json['command']
+        choreo_auto = 'choreoAuto' in auto_json and bool(auto_json['choreoAuto'])
+        command = CommandUtil.command_from_json(command_json, choreo_auto, mirror)
+        reset_odom = 'resetOdom' in auto_json and bool(auto_json['resetOdom'])
+        paths_in_auto = PathPlannerAuto._paths_from_command_json(command_json, choreo_auto)
+        if len(paths_in_auto) > 0:
+            path0 = paths_in_auto[0]
             if mirror:
-                path0 = path0.mirrorPath()
-            if AutoBuilder.isHolonomic():
-                self._startingPose = Pose2d(path0.getPoint(0).position,
-                                            path0.getIdealStartingState().rotation)
+                path0 = path0.mirror_path()
+            if AutoBuilder.is_holonomic():
+                self._starting_pose = Pose2d(path0.get_point(0).position,
+                                            path0.get_ideal_starting_state().rotation)
             else:
-                self._startingPose = path0.getStartingDifferentialPose()
+                self._starting_pose = path0.get_starting_differential_pose()
         else:
-            self._startingPose = Pose2d()
+            self._starting_pose = Pose2d()
 
-        if resetOdom:
-            self._autoCommand = cmd.sequence(AutoBuilder.resetOdom(self._startingPose), command)
+        if reset_odom:
+            self._auto_command = cmd.sequence(AutoBuilder.reset_odom(self._starting_pose), command)
         else:
-            self._autoCommand = command
+            self._auto_command = command
 
     @staticmethod
-    def _pathsFromCommandJson(command_json: dict, choreo_paths: bool) -> List[PathPlannerPath]:
+    def _paths_from_command_json(command_json: dict, choreo_paths: bool) -> List[PathPlannerPath]:
         paths = []
 
-        cmdType = str(command_json['type'])
+        cmd_type = str(command_json['type'])
         data = command_json['data']
 
-        if cmdType == 'path':
-            pathName = str(data['pathName'])
+        if cmd_type == 'path':
+            path_name = str(data['pathName'])
             if choreo_paths:
-                paths.append(PathPlannerPath.fromChoreoTrajectory(pathName))
+                paths.append(PathPlannerPath.from_choreo_trajectory(path_name))
             else:
-                paths.append(PathPlannerPath.fromPathFile(pathName))
-        elif cmdType == 'sequential' or cmdType == 'parallel' or cmdType == 'race' or cmdType == 'deadline':
-            for cmdJson in data['commands']:
-                paths.extend(PathPlannerAuto._pathsFromCommandJson(cmdJson, choreo_paths))
+                paths.append(PathPlannerPath.from_path_file(path_name))
+        elif cmd_type == 'sequential' or cmd_type == 'parallel' or cmd_type == 'race' or cmd_type == 'deadline':
+            for cmd_json in data['commands']:
+                paths.extend(PathPlannerAuto._paths_from_command_json(cmd_json, choreo_paths))
         return paths
 
     @staticmethod
-    def getPathGroupFromAutoFile(auto_name: str) -> List[PathPlannerPath]:
+    def get_path_group_from_auto_file(auto_name: str) -> List[PathPlannerPath]:
         """
         Get a list of every path in the given auto (depth first)
 
         :param auto_name: Name of the auto to get the path group from
         :return: List of paths in the auto
         """
-        filePath = os.path.join(get_deploy_directory(), 'pathplanner', 'autos', auto_name + '.auto')
+        file_path = os.path.join(get_deploy_directory(), 'pathplanner', 'autos', auto_name + '.auto')
 
-        with open(filePath, 'r') as f:
+        with open(file_path, 'r') as f:
             auto_json = json.loads(f.read())
-            choreoAuto = 'choreoAuto' in auto_json and bool(auto_json['choreoAuto'])
+            choreo_auto = 'choreoAuto' in auto_json and bool(auto_json['choreoAuto'])
 
-            return PathPlannerAuto._pathsFromCommandJson(auto_json['command'], choreoAuto)
+            return PathPlannerAuto._paths_from_command_json(auto_json['command'], choreo_auto)
 
     def initialize(self):
-        self._autoCommand.initialize()
+        self._auto_command.initialize()
         self.timer.restart()
 
-        self._isRunning = True
-        self._autoLoop.poll()
+        self._is_running = True
+        self._auto_loop.poll()
 
     def execute(self):
-        self._autoCommand.execute()
+        self._auto_command.execute()
 
-        self._autoLoop.poll()
+        self._auto_loop.poll()
 
     def is_finished(self) -> bool:
-        return self._autoCommand.is_finished()
+        return self._auto_command.is_finished()
 
     def end(self, interrupted: bool):
-        self._autoCommand.end(interrupted)
+        self._auto_command.end(interrupted)
         self.timer.stop()
 
-        self._isRunning = False
-        self._autoLoop.poll()
+        self._is_running = False
+        self._auto_loop.poll()
 
     def condition(self, condition: Callable[[], bool]) -> Trigger:
         """
@@ -288,159 +288,159 @@ class PathPlannerAuto(Command):
         :param condition: The condition represented by this trigger
         :return: Custom condition trigger
         """
-        return Trigger(self._autoLoop, condition)
+        return Trigger(self._auto_loop, condition)
 
-    def isRunning(self) -> Trigger:
+    def is_running(self) -> Trigger:
         """
         Create a trigger that is high when this auto is running, and low when it is not running
 
-        :return: isRunning trigger
+        :return: is_running trigger
         """
-        return self.condition(lambda: self._isRunning)
+        return self.condition(lambda: self._is_running)
 
-    def timeElapsed(self, time: float) -> Trigger:
+    def time_elapsed(self, time: float) -> Trigger:
         """
         Trigger that is high when the given time has elapsed
 
         :param time: The amount of time this auto should run before the trigger is activated
-        :return: timeElapsed trigger
+        :return: time_elapsed trigger
         """
-        return self.condition(lambda: self.timer.timeElapsed(time))
+        return self.condition(lambda: self.timer.time_elapsed(time))
 
-    def timeRange(self, startTime: float, endTime: float) -> Trigger:
+    def time_range(self, start_time: float, end_time: float) -> Trigger:
         """
         Trigger that is high when within a range of time since the start of this auto
 
-        :param startTime: The starting time of the range
-        :param endTime: The ending time of the range
-        :return: timeRange trigger
+        :param start_time: The starting time of the range
+        :param end_time: The ending time of the range
+        :return: time_range trigger
         """
-        return self.condition(lambda: startTime <= self.timer.get() <= endTime)
+        return self.condition(lambda: start_time <= self.timer.get() <= end_time)
 
-    def event(self, eventName: str) -> Trigger:
+    def event(self, event_name: str) -> Trigger:
         """
         Create an EventTrigger that will be polled by this auto instead of globally across all path
         following commands
 
-        :param eventName: The event name that controls this trigger
+        :param event_name: The event name that controls this trigger
         :return: EventTrigger for this auto
         """
-        return EventTrigger(eventName, self._autoLoop)
+        return EventTrigger(event_name, self._auto_loop)
 
-    def pointTowardsZone(self, zoneName: str) -> Trigger:
+    def point_towards_zone(self, zone_name: str) -> Trigger:
         """
         Create a PointTowardsZoneTrigger that will be polled by this auto instead of globally across
         all path following commands
 
-        :param zoneName: The point towards zone name that controls this trigger
+        :param zone_name: The point towards zone name that controls this trigger
         :return: PointTowardsZoneTrigger for this auto
         """
-        return PointTowardsZoneTrigger(zoneName, self._autoLoop)
+        return PointTowardsZoneTrigger(zone_name, self._auto_loop)
 
-    def activePath(self, pathName: str) -> Trigger:
+    def active_path(self, path_name: str) -> Trigger:
         """
         Create a trigger that is high when a certain path is being followed
 
-        :param pathName: The name of the path to check for
-        :return: activePath trigger
+        :param path_name: The name of the path to check for
+        :return: active_path trigger
         """
-        return self.condition(lambda: pathName == FollowPathCommand.currentPathName)
+        return self.condition(lambda: path_name == FollowPathCommand.current_path_name)
 
-    def nearFieldPosition(self, fieldPosition: Translation2d, toleranceMeters: float) -> Trigger:
+    def near_field_position(self, field_position: Translation2d, tolerance_meters: float) -> Trigger:
         """
         Create a trigger that is high when near a given field position. This field position is not
         automatically flipped
 
-        :param fieldPosition: The target field position
-        :param toleranceMeters: The position tolerance, in meters. The trigger will be high when within this distance from the target position
-        :return: nearFieldPosition trigger
+        :param field_position: The target field position
+        :param tolerance_meters: The position tolerance, in meters. The trigger will be high when within this distance from the target position
+        :return: near_field_position trigger
         """
         return self.condition(
-            lambda: AutoBuilder.getCurrentPose().translation().distance(fieldPosition) <= toleranceMeters)
+            lambda: AutoBuilder.get_current_pose().translation().distance(field_position) <= tolerance_meters)
 
-    def nearFieldPositionAutoFlipped(self, blueFieldPosition: Translation2d, toleranceMeters: float) -> Trigger:
+    def near_field_position_auto_flipped(self, blue_field_position: Translation2d, tolerance_meters: float) -> Trigger:
         """
         Create a trigger that is high when near a given field position. This field position will be
         automatically flipped
 
-        :param blueFieldPosition: The target field position if on the blue alliance
-        :param toleranceMeters: The position tolerance, in meters. The trigger will be high when within
+        :param blue_field_position: The target field position if on the blue alliance
+        :param tolerance_meters: The position tolerance, in meters. The trigger will be high when within
             this distance from the target position
-        :return: nearFieldPositionAutoFlipped trigger
+        :return: near_field_position_auto_flipped trigger
         """
-        redFieldPosition = FlippingUtil.flipFieldPosition(blueFieldPosition)
+        red_field_position = FlippingUtil.flip_field_position(blue_field_position)
 
-        def nearFieldPosFlippedCondition() -> bool:
-            if AutoBuilder.shouldFlip():
-                return AutoBuilder.getCurrentPose().translation().distance(redFieldPosition) <= toleranceMeters
+        def near_field_pos_flipped_condition() -> bool:
+            if AutoBuilder.should_flip():
+                return AutoBuilder.get_current_pose().translation().distance(red_field_position) <= tolerance_meters
             else:
-                return AutoBuilder.getCurrentPose().translation().distance(blueFieldPosition) <= toleranceMeters
+                return AutoBuilder.get_current_pose().translation().distance(blue_field_position) <= tolerance_meters
 
-        return self.condition(nearFieldPosFlippedCondition)
+        return self.condition(near_field_pos_flipped_condition)
 
-    def inFieldArea(self, boundingBoxMin: Translation2d, boundingBoxMax: Translation2d) -> Trigger:
+    def in_field_area(self, bounding_box_min: Translation2d, bounding_box_max: Translation2d) -> Trigger:
         """
         Create a trigger that will be high when the robot is within a given area on the field. These
         positions will not be automatically flipped
 
-        :param boundingBoxMin: The minimum position of the bounding box for the target field area. The X
+        :param bounding_box_min: The minimum position of the bounding box for the target field area. The X
             and Y coordinates of this position should be less than the max position.
-        :param boundingBoxMax: The maximum position of the bounding box for the target field area. The X
+        :param bounding_box_max: The maximum position of the bounding box for the target field area. The X
             and Y coordinates of this position should be greater than the min position.
-        :return: inFieldArea trigger
+        :return: in_field_area trigger
         """
-        if boundingBoxMin.x >= boundingBoxMax.x or boundingBoxMin.y >= boundingBoxMax.y:
+        if bounding_box_min.x >= bounding_box_max.x or bounding_box_min.y >= bounding_box_max.y:
             raise ValueError(
                 'Minimum bounding box position must have X and Y coordinates less than the maximum bounding box position')
 
-        def inFieldAreaCondition() -> bool:
-            currentPose = AutoBuilder.getCurrentPose()
-            return boundingBoxMin.x >= currentPose.x <= boundingBoxMax.x and boundingBoxMin.y >= currentPose.y <= boundingBoxMax.y
+        def in_field_area_condition() -> bool:
+            current_pose = AutoBuilder.get_current_pose()
+            return bounding_box_min.x >= current_pose.x <= bounding_box_max.x and bounding_box_min.y >= current_pose.y <= bounding_box_max.y
 
-        return self.condition(inFieldAreaCondition)
+        return self.condition(in_field_area_condition)
 
-    def inFieldAreaAutoFlipped(self, blueBoundingBoxMin: Translation2d, blueBoundingBoxMax: Translation2d) -> Trigger:
+    def in_field_area_auto_flipped(self, blue_bounding_box_min: Translation2d, blue_bounding_box_max: Translation2d) -> Trigger:
         """
         Create a trigger that will be high when the robot is within a given area on the field. These
         positions will be automatically flipped
 
-        :param blueBoundingBoxMin: The minimum position of the bounding box for the target field area if
+        :param blue_bounding_box_min: The minimum position of the bounding box for the target field area if
              on the blue alliance. The X and Y coordinates of this position should be less than the max
              position.
-        :param blueBoundingBoxMax: The maximum position of the bounding box for the target field area if
+        :param blue_bounding_box_max: The maximum position of the bounding box for the target field area if
             on the blue alliance. The X & Y coordinates of this position should be greater than the min
             position.
-        :return: inFieldAreaAutoFlipped trigger
+        :return: in_field_area_auto_flipped trigger
         """
-        if blueBoundingBoxMin.x >= blueBoundingBoxMax.x or blueBoundingBoxMin.y >= blueBoundingBoxMax.y:
+        if blue_bounding_box_min.x >= blue_bounding_box_max.x or blue_bounding_box_min.y >= blue_bounding_box_max.y:
             raise ValueError(
                 'Minimum bounding box position must have X and Y coordinates less than the maximum bounding box position')
 
-        redBoundingBoxMin = FlippingUtil.flipFieldPosition(blueBoundingBoxMin)
-        redBoundingBoxMax = FlippingUtil.flipFieldPosition(blueBoundingBoxMax)
+        red_bounding_box_min = FlippingUtil.flip_field_position(blue_bounding_box_min)
+        red_bounding_box_max = FlippingUtil.flip_field_position(blue_bounding_box_max)
 
-        def inFieldAreaFlippedCondition() -> bool:
-            currentPose = AutoBuilder.getCurrentPose()
-            if AutoBuilder.shouldFlip():
-                return redBoundingBoxMin.x >= currentPose.x <= redBoundingBoxMax.x and redBoundingBoxMin.y >= currentPose.y <= redBoundingBoxMax.y
+        def in_field_area_flipped_condition() -> bool:
+            current_pose = AutoBuilder.get_current_pose()
+            if AutoBuilder.should_flip():
+                return red_bounding_box_min.x >= current_pose.x <= red_bounding_box_max.x and red_bounding_box_min.y >= current_pose.y <= red_bounding_box_max.y
             else:
-                return blueBoundingBoxMin.x >= currentPose.x <= blueBoundingBoxMax.x and blueBoundingBoxMin.y >= currentPose.y <= blueBoundingBoxMax.y
+                return blue_bounding_box_min.x >= current_pose.x <= blue_bounding_box_max.x and blue_bounding_box_min.y >= current_pose.y <= blue_bounding_box_max.y
 
-        return self.condition(inFieldAreaFlippedCondition)
+        return self.condition(in_field_area_flipped_condition)
 
 
 class AutoBuilder:
     _configured: bool = False
 
-    _pathFollowingCommandBuilder: Callable[[PathPlannerPath], Command] = None
-    _getPose: Callable[[], Pose2d] = None
-    _resetPose: Callable[[Pose2d], None] = None
-    _shouldFlipPath: Callable[[], bool] = None
-    _isHolonomic: bool = False
+    _path_following_command_builder: Callable[[PathPlannerPath], Command] = None
+    _get_pose: Callable[[], Pose2d] = None
+    _reset_pose: Callable[[Pose2d], None] = None
+    _should_flip_path: Callable[[], bool] = None
+    _is_holonomic: bool = False
 
-    _pathfindingConfigured: bool = False
-    _pathfindToPoseCommandBuilder: Callable[[Pose2d, PathConstraints, float], Command] = None
-    _pathfindThenFollowPathCommandBuilder: Callable[[PathPlannerPath, PathConstraints], Command] = None
+    _pathfinding_configured: bool = False
+    _pathfind_to_pose_command_builder: Callable[[Pose2d, PathConstraints, float], Command] = None
+    _pathfind_then_follow_path_command_builder: Callable[[PathPlannerPath, PathConstraints], Command] = None
 
     @staticmethod
     def configure(pose_supplier: Callable[[], Pose2d], reset_pose: Callable[[Pose2d], None],
@@ -469,7 +469,7 @@ class AutoBuilder:
         if AutoBuilder._configured:
             report_error('AutoBuilder has already been configured. This is likely in error.', True)
 
-        AutoBuilder._pathFollowingCommandBuilder = lambda path: FollowPathCommand(
+        AutoBuilder._path_following_command_builder = lambda path: FollowPathCommand(
             path,
             pose_supplier,
             robot_relative_speeds_supplier,
@@ -479,13 +479,13 @@ class AutoBuilder:
             should_flip_path,
             drive_subsystem
         )
-        AutoBuilder._getPose = pose_supplier
-        AutoBuilder._resetPose = reset_pose
+        AutoBuilder._get_pose = pose_supplier
+        AutoBuilder._reset_pose = reset_pose
         AutoBuilder._configured = True
-        AutoBuilder._shouldFlipPath = should_flip_path
-        AutoBuilder._isHolonomic = robot_config.isHolonomic
+        AutoBuilder._should_flip_path = should_flip_path
+        AutoBuilder._is_holonomic = robot_config.is_holonomic
 
-        AutoBuilder._pathfindToPoseCommandBuilder = lambda pose, constraints, goal_end_vel: PathfindingCommand(
+        AutoBuilder._pathfind_to_pose_command_builder = lambda pose, constraints, goal_end_vel: PathfindingCommand(
                 constraints,
                 pose_supplier,
                 robot_relative_speeds_supplier,
@@ -497,7 +497,7 @@ class AutoBuilder:
                 target_pose=pose,
                 goal_end_vel=goal_end_vel
             )
-        AutoBuilder._pathfindThenFollowPathCommandBuilder = lambda path, constraints: PathfindThenFollowPath(
+        AutoBuilder._pathfind_then_follow_path_command_builder = lambda path, constraints: PathfindThenFollowPath(
                 path,
                 constraints,
                 pose_supplier,
@@ -508,34 +508,34 @@ class AutoBuilder:
                 should_flip_path,
                 drive_subsystem
             )
-        AutoBuilder._pathfindingConfigured = True
+        AutoBuilder._pathfinding_configured = True
 
     @staticmethod
-    def configureCustom(path_following_command_builder: Callable[[PathPlannerPath], Command],
+    def configure_custom(path_following_command_builder: Callable[[PathPlannerPath], Command],
                         reset_pose: Callable[[Pose2d], None],
-                        isHolonomic: bool,
+                        is_holonomic: bool,
                         should_flip_pose: Callable[[], bool] = lambda: False) -> None:
         """
         Configures the AutoBuilder with custom path following command builder. Building pathfinding commands is not supported if using a custom command builder.
 
         :param path_following_command_builder: a function that builds a command to follow a given path
         :param reset_pose: a consumer for resetting the robot's pose
-        :param isHolonomic Does the robot have a holonomic drivetrain
+        :param is_holonomic Does the robot have a holonomic drivetrain
         :param should_flip_pose: Supplier that determines if the starting pose should be flipped to the other side of the field. This will maintain a global blue alliance origin. NOTE: paths will not be flipped when configured with a custom path following command. Flipping the paths must be handled in your command.
         """
         if AutoBuilder._configured:
             report_error('AutoBuilder has already been configured. This is likely in error.', True)
 
-        AutoBuilder._pathFollowingCommandBuilder = path_following_command_builder
-        AutoBuilder._resetPose = reset_pose
+        AutoBuilder._path_following_command_builder = path_following_command_builder
+        AutoBuilder._reset_pose = reset_pose
         AutoBuilder._configured = True
-        AutoBuilder._shouldFlipPath = should_flip_pose
-        AutoBuilder._isHolonomic = isHolonomic
+        AutoBuilder._should_flip_path = should_flip_pose
+        AutoBuilder._is_holonomic = is_holonomic
 
-        AutoBuilder._pathfindingConfigured = False
+        AutoBuilder._pathfinding_configured = False
 
     @staticmethod
-    def isConfigured() -> bool:
+    def is_configured() -> bool:
         """
         Returns whether the AutoBuilder has been configured.
 
@@ -544,56 +544,56 @@ class AutoBuilder:
         return AutoBuilder._configured
 
     @staticmethod
-    def isPathfindingConfigured() -> bool:
+    def is_pathfinding_configured() -> bool:
         """
         Returns whether the AutoBuilder has been configured for pathfinding.
 
         :return: true if the AutoBuilder has been configured for pathfinding, false otherwise
         """
-        return AutoBuilder._pathfindingConfigured
+        return AutoBuilder._pathfinding_configured
 
     @staticmethod
-    def isHolonomic() -> bool:
+    def is_holonomic() -> bool:
         """
         Get if AutoBuilder was configured for a holonomic drive train
 
         :return: True if holonomic
         """
-        return AutoBuilder._isHolonomic
+        return AutoBuilder._is_holonomic
 
     @staticmethod
-    def getCurrentPose() -> Pose2d:
+    def get_current_pose() -> Pose2d:
         """
         Get the current robot pose
 
         :return: Current robot pose
         """
-        return AutoBuilder._getPose()
+        return AutoBuilder._get_pose()
 
     @staticmethod
-    def shouldFlip() -> bool:
+    def should_flip() -> bool:
         """
         Get if a path or field position should currently be flipped
 
         :return: True if path/positions should be flipped
         """
-        return AutoBuilder._shouldFlipPath()
+        return AutoBuilder._should_flip_path()
 
     @staticmethod
-    def followPath(path: PathPlannerPath) -> Command:
+    def follow_path(path: PathPlannerPath) -> Command:
         """
         Builds a command to follow a path with event markers.
 
         :param path: the path to follow
         :return: a path following command with events for the given path
         """
-        if not AutoBuilder.isConfigured():
+        if not AutoBuilder.is_configured():
             raise RuntimeError('Auto builder was used to build a path following command before being configured')
 
-        return AutoBuilder._pathFollowingCommandBuilder(path)
+        return AutoBuilder._path_following_command_builder(path)
 
     @staticmethod
-    def pathfindToPose(pose: Pose2d, constraints: PathConstraints, goal_end_vel: float = 0.0) -> Command:
+    def pathfind_to_pose(pose: Pose2d, constraints: PathConstraints, goal_end_vel: float = 0.0) -> Command:
         """
         Build a command to pathfind to a given pose. If not using a holonomic drivetrain, the pose rotation and
         rotation delay distance will have no effect.
@@ -603,13 +603,13 @@ class AutoBuilder:
         :param goal_end_vel: The goal end velocity of the robot when reaching the target pose
         :return: A command to pathfind to a given pose
         """
-        if not AutoBuilder.isPathfindingConfigured():
+        if not AutoBuilder.is_pathfinding_configured():
             raise RuntimeError('Auto builder was used to build a pathfinding command before being configured')
 
-        return AutoBuilder._pathfindToPoseCommandBuilder(pose, constraints, goal_end_vel)
+        return AutoBuilder._pathfind_to_pose_command_builder(pose, constraints, goal_end_vel)
 
     @staticmethod
-    def pathfindToPoseFlipped(pose: Pose2d, constraints: PathConstraints, goal_end_vel: float = 0.0) -> Command:
+    def pathfind_to_pose_flipped(pose: Pose2d, constraints: PathConstraints, goal_end_vel: float = 0.0) -> Command:
         """
         Build a command to pathfind to a given pose that will be flipped based on the value of the path flipping
         supplier when this command is run. If not using a holonomic drivetrain, the pose rotation and rotation delay
@@ -621,13 +621,13 @@ class AutoBuilder:
         :return: A command to pathfind to a given pose
         """
         return cmd.either(
-            AutoBuilder.pathfindToPose(FlippingUtil.flipFieldPose(pose), constraints, goal_end_vel),
-            AutoBuilder.pathfindToPose(pose, constraints, goal_end_vel),
-            AutoBuilder._shouldFlipPath
+            AutoBuilder.pathfind_to_pose(FlippingUtil.flip_field_pose(pose), constraints, goal_end_vel),
+            AutoBuilder.pathfind_to_pose(pose, constraints, goal_end_vel),
+            AutoBuilder._should_flip_path
         )
 
     @staticmethod
-    def pathfindThenFollowPath(goal_path: PathPlannerPath, pathfinding_constraints: PathConstraints) -> Command:
+    def pathfind_then_follow_path(goal_path: PathPlannerPath, pathfinding_constraints: PathConstraints) -> Command:
         """
         Build a command to pathfind to a given path, then follow that path. If not using a holonomic drivetrain, the pose rotation delay distance will have no effect.
 
@@ -635,24 +635,24 @@ class AutoBuilder:
         :param pathfinding_constraints: The constraints to use while pathfinding
         :return: A command to pathfind to a given path, then follow the path
         """
-        if not AutoBuilder.isPathfindingConfigured():
+        if not AutoBuilder.is_pathfinding_configured():
             raise RuntimeError('Auto builder was used to build a pathfinding command before being configured')
 
-        return AutoBuilder._pathfindThenFollowPathCommandBuilder(goal_path, pathfinding_constraints)
+        return AutoBuilder._pathfind_then_follow_path_command_builder(goal_path, pathfinding_constraints)
 
     @staticmethod
-    def resetOdom(bluePose: Pose2d) -> Command:
+    def reset_odom(blue_pose: Pose2d) -> Command:
         """
         Create a command to reset the robot's odometry to a given blue alliance pose
 
-        :param bluePose: The pose to reset to, relative to blue alliance origin
+        :param blue_pose: The pose to reset to, relative to blue alliance origin
         :return: Command to reset the robot's odometry
         """
-        return cmd.run_once(lambda: AutoBuilder._resetPose(
-            FlippingUtil.flipFieldPose(bluePose) if AutoBuilder._shouldFlipPath() else bluePose))
+        return cmd.run_once(lambda: AutoBuilder._reset_pose(
+            FlippingUtil.flip_field_pose(blue_pose) if AutoBuilder._should_flip_path() else blue_pose))
 
     @staticmethod
-    def buildAuto(auto_name: str) -> Command:
+    def build_auto(auto_name: str) -> Command:
         """
         Builds an auto command for the given auto name.
 
@@ -662,14 +662,14 @@ class AutoBuilder:
         return PathPlannerAuto(auto_name)
 
     @staticmethod
-    def buildAutoChooser(default_auto_name: str = "") -> Selectable:
+    def build_auto_chooser(default_auto_name: str = "") -> Selectable:
         """
         Create and populate a sendable chooser with all PathPlannerAutos in the project and the default auto name selected.
         
         :param default_auto_name: the name of the default auto to be selected in the chooser
         :return: a sendable chooser object populated with all of PathPlannerAutos in the project
         """
-        if not AutoBuilder.isConfigured():
+        if not AutoBuilder.is_configured():
             raise RuntimeError('AutoBuilder was not configured before attempting to build an auto chooser')
         auto_folder_path = os.path.join(get_deploy_directory(), 'pathplanner', 'autos')
         auto_list = os.listdir(auto_folder_path)
@@ -681,9 +681,9 @@ class AutoBuilder:
             auto = auto.removesuffix(".auto")
             if auto == default_auto_name:
                 default_auto_added = True
-                chooser.add_default(auto, AutoBuilder.buildAuto(auto))
+                chooser.add_default(auto, AutoBuilder.build_auto(auto))
             else:
-                chooser.add(auto, AutoBuilder.buildAuto(auto))
+                chooser.add(auto, AutoBuilder.build_auto(auto))
         if not default_auto_added:
             chooser.add_default("None", cmd.none())
         else:

@@ -6,7 +6,7 @@ from .path import PathPlannerPath, GoalEndState, PathConstraints, IdealStartingS
 from .trajectory import PathPlannerTrajectory
 from .telemetry import PPLibTelemetry
 from .logging import PathPlannerLogging
-from .util import floatLerp, FlippingUtil, DriveFeedforwards
+from .util import float_lerp, FlippingUtil, DriveFeedforwards
 from wpimath import Pose2d, Rotation2d
 from wpimath import ChassisVelocities
 from wpilib import Timer
@@ -20,22 +20,22 @@ import hal
 
 
 class FollowPathCommand(Command):
-    _originalPath: PathPlannerPath
-    _poseSupplier: Callable[[], Pose2d]
-    _speedsSupplier: Callable[[], ChassisVelocities]
+    _original_path: PathPlannerPath
+    _pose_supplier: Callable[[], Pose2d]
+    _speeds_supplier: Callable[[], ChassisVelocities]
     _output: Callable[[ChassisVelocities, DriveFeedforwards], None]
     _controller: PathFollowingController
-    _robotConfig: RobotConfig
-    _shouldFlipPath: Callable[[], bool]
+    _robot_config: RobotConfig
+    _should_flip_path: Callable[[], bool]
 
-    _eventScheduler: EventScheduler
+    _event_scheduler: EventScheduler
 
     _timer: Timer = Timer()
 
     _path: PathPlannerPath = None
     _trajectory: PathPlannerTrajectory = None
 
-    currentPathName: str = ''
+    current_path_name: str = ''
 
     def __init__(self, path: PathPlannerPath, pose_supplier: Callable[[], Pose2d],
                  speeds_supplier: Callable[[], ChassisVelocities],
@@ -60,129 +60,129 @@ class FollowPathCommand(Command):
         """
         super().__init__()
 
-        self._originalPath = path
-        self._poseSupplier = pose_supplier
-        self._speedsSupplier = speeds_supplier
+        self._original_path = path
+        self._pose_supplier = pose_supplier
+        self._speeds_supplier = speeds_supplier
         self._output = output
         self._controller = controller
-        self._robotConfig = robot_config
-        self._shouldFlipPath = should_flip_path
-        self._eventScheduler = EventScheduler()
+        self._robot_config = robot_config
+        self._should_flip_path = should_flip_path
+        self._event_scheduler = EventScheduler()
 
         self.add_requirements(*requirements)
 
-        eventReqs = EventScheduler.getSchedulerRequirements(self._originalPath)
+        event_reqs = EventScheduler.get_scheduler_requirements(self._original_path)
         for req in requirements:
-            if req in eventReqs:
+            if req in event_reqs:
                 raise RuntimeError(
                     'Events that are triggered during path following cannot require the drive subsystem')
-        self.add_requirements(*eventReqs)
+        self.add_requirements(*event_reqs)
 
-        self._path = self._originalPath
+        self._path = self._original_path
         # Ensure the ideal trajectory is generated
-        idealTrajectory = self._path.getIdealTrajectory(self._robotConfig)
-        if idealTrajectory is not None:
-            self._trajectory = idealTrajectory
+        ideal_trajectory = self._path.get_ideal_trajectory(self._robot_config)
+        if ideal_trajectory is not None:
+            self._trajectory = ideal_trajectory
 
     def initialize(self):
-        FollowPathCommand.currentPathName = self._originalPath.name
-        if self._shouldFlipPath() and not self._originalPath.preventFlipping:
-            self._path = self._originalPath.flipPath()
+        FollowPathCommand.current_path_name = self._original_path.name
+        if self._should_flip_path() and not self._original_path.prevent_flipping:
+            self._path = self._original_path.flip_path()
         else:
-            self._path = self._originalPath
+            self._path = self._original_path
 
-        currentPose = self._poseSupplier()
-        currentSpeeds = self._speedsSupplier()
+        current_pose = self._pose_supplier()
+        current_speeds = self._speeds_supplier()
 
-        self._controller.reset(currentPose, currentSpeeds)
+        self._controller.reset(current_pose, current_speeds)
 
-        linearVel = math.hypot(currentSpeeds.vx, currentSpeeds.vy)
+        linear_vel = math.hypot(current_speeds.vx, current_speeds.vy)
 
-        if self._path.getIdealStartingState() is not None:
+        if self._path.get_ideal_starting_state() is not None:
             # Check if we match the ideal starting state
-            idealVelocity = abs(linearVel - self._path.getIdealStartingState().velocity) <= 0.25
-            idealRotation = (not self._robotConfig.isHolonomic) or abs(
-                (currentPose.rotation() - self._path.getIdealStartingState().rotation).degrees()) <= 30.0
-            if idealVelocity and idealRotation:
+            ideal_velocity = abs(linear_vel - self._path.get_ideal_starting_state().velocity) <= 0.25
+            ideal_rotation = (not self._robot_config.is_holonomic) or abs(
+                (current_pose.rotation() - self._path.get_ideal_starting_state().rotation).degrees()) <= 30.0
+            if ideal_velocity and ideal_rotation:
                 # We can use the ideal trajectory
-                self._trajectory = self._path.getIdealTrajectory(self._robotConfig)
+                self._trajectory = self._path.get_ideal_trajectory(self._robot_config)
             else:
                 # We need to regenerate
-                self._trajectory = self._path.generateTrajectory(currentSpeeds, currentPose.rotation(),
-                                                                 self._robotConfig)
+                self._trajectory = self._path.generate_trajectory(current_speeds, current_pose.rotation(),
+                                                                 self._robot_config)
         else:
             # No ideal starting state, generate the trajectory
-            self._trajectory = self._path.generateTrajectory(currentSpeeds, currentPose.rotation(), self._robotConfig)
+            self._trajectory = self._path.generate_trajectory(current_speeds, current_pose.rotation(), self._robot_config)
 
-        PathPlannerLogging.logActivePath(self._path)
-        PPLibTelemetry.setCurrentPath(self._path)
+        PathPlannerLogging.log_active_path(self._path)
+        PPLibTelemetry.set_current_path(self._path)
 
-        self._eventScheduler.initialize(self._trajectory)
+        self._event_scheduler.initialize(self._trajectory)
 
         self._timer.reset()
         self._timer.start()
 
     def execute(self):
-        currentTime = self._timer.get()
-        targetState = self._trajectory.sample(currentTime)
-        if not self._controller.isHolonomic() and self._path.isReversed():
-            targetState = targetState.reverse()
+        current_time = self._timer.get()
+        target_state = self._trajectory.sample(current_time)
+        if not self._controller.is_holonomic() and self._path.is_reversed():
+            target_state = target_state.reverse()
 
-        currentPose = self._poseSupplier()
-        currentSpeeds = self._speedsSupplier()
+        current_pose = self._pose_supplier()
+        current_speeds = self._speeds_supplier()
 
-        targetSpeeds = self._controller.calculateRobotRelativeSpeeds(currentPose, targetState)
+        target_speeds = self._controller.calculate_robot_relative_speeds(current_pose, target_state)
 
-        currentVel = math.hypot(currentSpeeds.vx, currentSpeeds.vy)
+        current_vel = math.hypot(current_speeds.vx, current_speeds.vy)
 
-        PPLibTelemetry.setCurrentPose(currentPose)
-        PathPlannerLogging.logCurrentPose(currentPose)
+        PPLibTelemetry.set_current_pose(current_pose)
+        PathPlannerLogging.log_current_pose(current_pose)
 
-        PPLibTelemetry.setTargetPose(targetState.pose)
-        PathPlannerLogging.logTargetPose(targetState.pose)
+        PPLibTelemetry.set_target_pose(target_state.pose)
+        PathPlannerLogging.log_target_pose(target_state.pose)
 
-        PPLibTelemetry.setVelocities(currentVel, targetState.linearVelocity, currentSpeeds.omega, targetSpeeds.omega)
+        PPLibTelemetry.set_velocities(current_vel, target_state.linear_velocity, current_speeds.omega, target_speeds.omega)
 
-        self._output(targetSpeeds, targetState.feedforwards)
+        self._output(target_speeds, target_state.feedforwards)
 
-        self._eventScheduler.execute(currentTime)
+        self._event_scheduler.execute(current_time)
 
     def is_finished(self) -> bool:
-        totalTime = self._trajectory.getTotalTimeSeconds()
-        return self._timer.has_elapsed(totalTime) or not math.isfinite(totalTime)
+        total_time = self._trajectory.get_total_time_seconds()
+        return self._timer.has_elapsed(total_time) or not math.isfinite(total_time)
 
     def end(self, interrupted: bool):
         self._timer.stop()
-        FollowPathCommand.currentPathName = ''
+        FollowPathCommand.current_path_name = ''
 
         # Only output 0 speeds when ending a path that is supposed to stop, this allows interrupting
         # the command to smoothly transition into some auto-alignment routine
-        if not interrupted and self._path.getGoalEndState().velocity < 0.1:
-            self._output(ChassisVelocities(), DriveFeedforwards.zeros(self._robotConfig.numModules))
+        if not interrupted and self._path.get_goal_end_state().velocity < 0.1:
+            self._output(ChassisVelocities(), DriveFeedforwards.zeros(self._robot_config.num_modules))
 
-        PathPlannerLogging.logActivePath(None)
+        PathPlannerLogging.log_active_path(None)
 
-        self._eventScheduler.end()
+        self._event_scheduler.end()
 
 
 class PathfindingCommand(Command):
     _timer: Timer = Timer()
-    _targetPath: Union[PathPlannerPath, None]
-    _targetPose: Pose2d
-    _originalTargetPose: Pose2d
-    _goalEndState: GoalEndState
+    _target_path: Union[PathPlannerPath, None]
+    _target_pose: Pose2d
+    _original_target_pose: Pose2d
+    _goal_end_state: GoalEndState
     _constraints: PathConstraints
-    _poseSupplier: Callable[[], Pose2d]
-    _speedsSupplier: Callable[[], ChassisVelocities]
+    _pose_supplier: Callable[[], Pose2d]
+    _speeds_supplier: Callable[[], ChassisVelocities]
     _output: Callable[[ChassisVelocities, DriveFeedforwards], None]
     _controller: PathFollowingController
-    _robotConfig: RobotConfig
-    _shouldFlipPath: Callable[[], bool]
+    _robot_config: RobotConfig
+    _should_flip_path: Callable[[], bool]
 
-    _currentPath: Union[PathPlannerPath, None]
-    _currentTrajectory: Union[PathPlannerTrajectory, None]
+    _current_path: Union[PathPlannerPath, None]
+    _current_trajectory: Union[PathPlannerTrajectory, None]
 
-    _timeOffset: float = 0
+    _time_offset: float = 0
 
     _finish: bool = False
 
@@ -220,162 +220,162 @@ class PathfindingCommand(Command):
 
         self.add_requirements(*requirements)
 
-        Pathfinding.ensureInitialized()
+        Pathfinding.ensure_initialized()
 
         self._constraints = constraints
         self._controller = controller
-        self._poseSupplier = pose_supplier
-        self._speedsSupplier = speeds_supplier
+        self._pose_supplier = pose_supplier
+        self._speeds_supplier = speeds_supplier
         self._output = output
-        self._robotConfig = robot_config
-        self._shouldFlipPath = should_flip_path
+        self._robot_config = robot_config
+        self._should_flip_path = should_flip_path
 
         if target_path is not None:
-            targetRotation = Rotation2d()
-            goalEndVel = target_path.getGlobalConstraints().maxVelocityMps
-            if target_path.isChoreoPath():
+            target_rotation = Rotation2d()
+            goal_end_vel = target_path.get_global_constraints().max_velocity_mps
+            if target_path.is_choreo_path():
                 # Can use ideal trajectory here without issue since all choreo paths have an ideal trajectory
-                choreoTraj = target_path.getIdealTrajectory(self._robotConfig)
-                targetRotation = choreoTraj.getInitialState().pose.rotation()
-                goalEndVel = choreoTraj.getInitialState().linearVelocity
+                choreo_traj = target_path.get_ideal_trajectory(self._robot_config)
+                target_rotation = choreo_traj.get_initial_state().pose.rotation()
+                goal_end_vel = choreo_traj.get_initial_state().linear_velocity
             else:
-                for p in target_path.getAllPathPoints():
-                    if p.rotationTarget is not None:
-                        targetRotation = p.rotationTarget.target
+                for p in target_path.get_all_path_points():
+                    if p.rotation_target is not None:
+                        target_rotation = p.rotation_target.target
                         break
-            self._targetPath = target_path
-            self._targetPose = Pose2d(target_path.getPoint(0).position, targetRotation)
-            self._originalTargetPose = Pose2d(target_path.getPoint(0).position, targetRotation)
-            self._goalEndState = GoalEndState(goalEndVel, targetRotation)
+            self._target_path = target_path
+            self._target_pose = Pose2d(target_path.get_point(0).position, target_rotation)
+            self._original_target_pose = Pose2d(target_path.get_point(0).position, target_rotation)
+            self._goal_end_state = GoalEndState(goal_end_vel, target_rotation)
         else:
-            self._targetPath = None
-            self._targetPose = target_pose
-            self._originalTargetPose = target_pose
-            self._goalEndState = GoalEndState(goal_end_vel, target_pose.rotation())
+            self._target_path = None
+            self._target_pose = target_pose
+            self._original_target_pose = target_pose
+            self._goal_end_state = GoalEndState(goal_end_vel, target_pose.rotation())
 
         PathfindingCommand._instances += 1
         hal.report_usage("PathPlanner/PathfindingCommand", PathfindingCommand._instances, "")
 
     def initialize(self):
-        self._currentTrajectory = None
-        self._timeOffset = 0.0
+        self._current_trajectory = None
+        self._time_offset = 0.0
         self._finish = False
 
-        currentPose = self._poseSupplier()
+        current_pose = self._pose_supplier()
 
-        self._controller.reset(currentPose, self._speedsSupplier())
+        self._controller.reset(current_pose, self._speeds_supplier())
 
-        if self._targetPath is not None:
-            self._originalTargetPose = Pose2d(self._targetPath.getPoint(0).position,
-                                              self._originalTargetPose.rotation())
-            if self._shouldFlipPath():
-                self._targetPose = FlippingUtil.flipFieldPose(self._originalTargetPose)
-                self._goalEndState = GoalEndState(self._goalEndState.velocity, self._targetPose.rotation())
+        if self._target_path is not None:
+            self._original_target_pose = Pose2d(self._target_path.get_point(0).position,
+                                              self._original_target_pose.rotation())
+            if self._should_flip_path():
+                self._target_pose = FlippingUtil.flip_field_pose(self._original_target_pose)
+                self._goal_end_state = GoalEndState(self._goal_end_state.velocity, self._target_pose.rotation())
 
-        if currentPose.translation().distance(self._targetPose.translation()) < 0.5:
-            self._output(ChassisVelocities(), DriveFeedforwards.zeros(self._robotConfig.numModules))
+        if current_pose.translation().distance(self._target_pose.translation()) < 0.5:
+            self._output(ChassisVelocities(), DriveFeedforwards.zeros(self._robot_config.num_modules))
             self._finish = True
         else:
-            Pathfinding.setStartPosition(currentPose.translation())
-            Pathfinding.setGoalPosition(self._targetPose.translation())
+            Pathfinding.set_start_position(current_pose.translation())
+            Pathfinding.set_goal_position(self._target_pose.translation())
 
     def execute(self):
         if self._finish:
             return
 
-        currentPose = self._poseSupplier()
-        currentSpeeds = self._speedsSupplier()
+        current_pose = self._pose_supplier()
+        current_speeds = self._speeds_supplier()
 
-        PathPlannerLogging.logCurrentPose(currentPose)
-        PPLibTelemetry.setCurrentPose(currentPose)
+        PathPlannerLogging.log_current_pose(current_pose)
+        PPLibTelemetry.set_current_pose(current_pose)
 
         # Skip new paths if we are close to the end
-        skipUpdates = self._currentTrajectory is not None and currentPose.translation().distance(
-            self._currentTrajectory.getEndState().pose.translation()) < 2.0
+        skip_updates = self._current_trajectory is not None and current_pose.translation().distance(
+            self._current_trajectory.get_end_state().pose.translation()) < 2.0
 
-        if not skipUpdates and Pathfinding.isNewPathAvailable():
-            self._currentPath = Pathfinding.getCurrentPath(self._constraints, self._goalEndState)
+        if not skip_updates and Pathfinding.is_new_path_available():
+            self._current_path = Pathfinding.get_current_path(self._constraints, self._goal_end_state)
 
-            if self._currentPath is not None:
-                self._currentTrajectory = PathPlannerTrajectory(self._currentPath, currentSpeeds,
-                                                                currentPose.rotation(), self._robotConfig)
-                if not math.isfinite(self._currentTrajectory.getTotalTimeSeconds()):
+            if self._current_path is not None:
+                self._current_trajectory = PathPlannerTrajectory(self._current_path, current_speeds,
+                                                                current_pose.rotation(), self._robot_config)
+                if not math.isfinite(self._current_trajectory.get_total_time_seconds()):
                     self._finish = True
                     return
 
                 # Find the two closest states in front of and behind robot
-                closestState1Idx = 0
-                closestState2Idx = 1
-                while closestState2Idx < len(self._currentTrajectory.getStates()) - 1:
-                    closest2Dist = self._currentTrajectory.getState(closestState2Idx).pose.translation().distance(
-                        currentPose.translation())
-                    nextDist = self._currentTrajectory.getState(closestState2Idx + 1).pose.translation().distance(
-                        currentPose.translation())
+                closest_state1_idx = 0
+                closest_state2_idx = 1
+                while closest_state2_idx < len(self._current_trajectory.get_states()) - 1:
+                    closest2_dist = self._current_trajectory.get_state(closest_state2_idx).pose.translation().distance(
+                        current_pose.translation())
+                    next_dist = self._current_trajectory.get_state(closest_state2_idx + 1).pose.translation().distance(
+                        current_pose.translation())
 
-                    if nextDist < closest2Dist:
-                        closestState1Idx += 1
-                        closestState2Idx += 1
+                    if next_dist < closest2_dist:
+                        closest_state1_idx += 1
+                        closest_state2_idx += 1
                     else:
                         break
 
                 # Use the closest 2 states to interpolate what the time offset should be
                 # This will account for the delay in pathfinding
-                closestState1 = self._currentTrajectory.getState(closestState1Idx)
-                closestState2 = self._currentTrajectory.getState(closestState2Idx)
+                closest_state1 = self._current_trajectory.get_state(closest_state1_idx)
+                closest_state2 = self._current_trajectory.get_state(closest_state2_idx)
 
-                d = closestState1.pose.translation().distance(closestState2.pose.translation())
-                t = (currentPose.translation().distance(closestState1.pose.translation())) / d
+                d = closest_state1.pose.translation().distance(closest_state2.pose.translation())
+                t = (current_pose.translation().distance(closest_state1.pose.translation())) / d
                 t = min(1.0, max(0.0, t))
 
-                self._timeOffset = floatLerp(closestState1.timeSeconds, closestState2.timeSeconds, t)
+                self._time_offset = float_lerp(closest_state1.time_seconds, closest_state2.time_seconds, t)
 
                 # If the robot is stationary and at the start of the path, set the time offset to the
                 # next loop
                 # This can prevent an issue where the robot will remain stationary if new paths come in
                 # every loop
 
-                if self._timeOffset <= 0.02 and math.hypot(currentSpeeds.vx, currentSpeeds.vy) < 0.1:
-                    self._timeOffset = 0.02
+                if self._time_offset <= 0.02 and math.hypot(current_speeds.vx, current_speeds.vy) < 0.1:
+                    self._time_offset = 0.02
 
-                PathPlannerLogging.logActivePath(self._currentPath)
-                PPLibTelemetry.setCurrentPath(self._currentPath)
+                PathPlannerLogging.log_active_path(self._current_path)
+                PPLibTelemetry.set_current_path(self._current_path)
 
             self._timer.reset()
             self._timer.start()
 
-        if self._currentTrajectory is not None:
-            targetState = self._currentTrajectory.sample(self._timer.get() + self._timeOffset)
+        if self._current_trajectory is not None:
+            target_state = self._current_trajectory.sample(self._timer.get() + self._time_offset)
 
-            targetSpeeds = self._controller.calculateRobotRelativeSpeeds(currentPose, targetState)
+            target_speeds = self._controller.calculate_robot_relative_speeds(current_pose, target_state)
 
-            currentVel = math.hypot(currentSpeeds.vx, currentSpeeds.vy)
+            current_vel = math.hypot(current_speeds.vx, current_speeds.vy)
 
-            PPLibTelemetry.setCurrentPose(currentPose)
-            PathPlannerLogging.logCurrentPose(currentPose)
+            PPLibTelemetry.set_current_pose(current_pose)
+            PathPlannerLogging.log_current_pose(current_pose)
 
-            PPLibTelemetry.setTargetPose(targetState.pose)
-            PathPlannerLogging.logTargetPose(targetState.pose)
+            PPLibTelemetry.set_target_pose(target_state.pose)
+            PathPlannerLogging.log_target_pose(target_state.pose)
 
-            PPLibTelemetry.setVelocities(currentVel, targetState.linearVelocity, currentSpeeds.omega,
-                                         targetSpeeds.omega)
+            PPLibTelemetry.set_velocities(current_vel, target_state.linear_velocity, current_speeds.omega,
+                                         target_speeds.omega)
 
-            self._output(targetSpeeds, targetState.feedforwards)
+            self._output(target_speeds, target_state.feedforwards)
 
     def is_finished(self) -> bool:
         if self._finish:
             return True
 
-        if self._targetPath is not None and not self._targetPath.isChoreoPath():
-            currentPose = self._poseSupplier()
-            currentSpeeds = self._speedsSupplier()
+        if self._target_path is not None and not self._target_path.is_choreo_path():
+            current_pose = self._pose_supplier()
+            current_speeds = self._speeds_supplier()
 
-            currentVel = math.hypot(currentSpeeds.vx, currentSpeeds.vy)
-            stoppingDistance = (currentVel ** 2) / (2 * self._constraints.maxAccelerationMpsSq)
+            current_vel = math.hypot(current_speeds.vx, current_speeds.vy)
+            stopping_distance = (current_vel ** 2) / (2 * self._constraints.max_acceleration_mps_sq)
 
-            return currentPose.translation().distance(self._targetPose.translation()) <= stoppingDistance
+            return current_pose.translation().distance(self._target_pose.translation()) <= stopping_distance
 
-        if self._currentTrajectory is not None:
-            return self._timer.has_elapsed(self._currentTrajectory.getTotalTimeSeconds() - self._timeOffset)
+        if self._current_trajectory is not None:
+            return self._timer.has_elapsed(self._current_trajectory.get_total_time_seconds() - self._time_offset)
 
         return False
 
@@ -384,10 +384,10 @@ class PathfindingCommand(Command):
 
         # Only output 0 speeds when ending a path that is supposed to stop, this allows interrupting
         # the command to smoothly transition into some auto-alignment routine
-        if not interrupted and self._goalEndState.velocity < 0.1:
-            self._output(ChassisVelocities(), DriveFeedforwards.zeros(self._robotConfig.numModules))
+        if not interrupted and self._goal_end_state.velocity < 0.1:
+            self._output(ChassisVelocities(), DriveFeedforwards.zeros(self._robot_config.num_modules))
 
-        PathPlannerLogging.logActivePath(None)
+        PathPlannerLogging.log_active_path(None)
 
 
 class PathfindThenFollowPath(SequentialCommandGroup):
@@ -416,38 +416,38 @@ class PathfindThenFollowPath(SequentialCommandGroup):
         """
         super().__init__()
 
-        def buildJoinCommand() -> Command:
-            if goal_path.numPoints() < 2:
+        def build_join_command() -> Command:
+            if goal_path.num_points() < 2:
                 return cmd.none()
 
-            startPose = pose_supplier()
-            startSpeeds = speeds_supplier()
-            startFieldSpeeds = startSpeeds.to_field_relative(startPose.rotation())
+            start_pose = pose_supplier()
+            start_speeds = speeds_supplier()
+            start_field_speeds = start_speeds.to_field_relative(start_pose.rotation())
 
-            startHeading = Rotation2d(startFieldSpeeds.vx, startFieldSpeeds.vy)
+            start_heading = Rotation2d(start_field_speeds.vx, start_field_speeds.vy)
 
-            endWaypoint = Pose2d(goal_path.getPoint(0).position, goal_path.getInitialHeading())
-            shouldFlip = should_flip_path() and not goal_path.preventFlipping
-            if shouldFlip:
-                endWaypoint = FlippingUtil.flipFieldPose(endWaypoint)
+            end_waypoint = Pose2d(goal_path.get_point(0).position, goal_path.get_initial_heading())
+            should_flip = should_flip_path() and not goal_path.prevent_flipping
+            if should_flip:
+                end_waypoint = FlippingUtil.flip_field_pose(end_waypoint)
 
-            endState = GoalEndState(pathfinding_constraints.maxVelocityMps, startPose.rotation())
-            if goal_path.getIdealStartingState() is not None:
-                endRot = goal_path.getIdealStartingState().rotation
-                if shouldFlip:
-                    endRot = FlippingUtil.flipFieldRotation(endRot)
-                endState = GoalEndState(goal_path.getIdealStartingState().velocity, endRot)
+            end_state = GoalEndState(pathfinding_constraints.max_velocity_mps, start_pose.rotation())
+            if goal_path.get_ideal_starting_state() is not None:
+                end_rot = goal_path.get_ideal_starting_state().rotation
+                if should_flip:
+                    end_rot = FlippingUtil.flip_field_rotation(end_rot)
+                end_state = GoalEndState(goal_path.get_ideal_starting_state().velocity, end_rot)
 
-            joinPath = PathPlannerPath(
-                PathPlannerPath.waypointsFromPoses([Pose2d(startPose.translation(), startHeading), endWaypoint]),
+            join_path = PathPlannerPath(
+                PathPlannerPath.waypoints_from_poses([Pose2d(start_pose.translation(), start_heading), end_waypoint]),
                 pathfinding_constraints,
-                IdealStartingState(hypot(startSpeeds.vx, startSpeeds.vy), startPose.rotation()),
-                endState
+                IdealStartingState(hypot(start_speeds.vx, start_speeds.vy), start_pose.rotation()),
+                end_state
             )
-            joinPath.preventFlipping = True
+            join_path.prevent_flipping = True
 
             return FollowPathCommand(
-                joinPath,
+                join_path,
                 pose_supplier,
                 speeds_supplier,
                 output,
@@ -457,7 +457,7 @@ class PathfindThenFollowPath(SequentialCommandGroup):
                 *requirements
             )
 
-        self.addCommands(
+        self.add_commands(
             PathfindingCommand(
                 pathfinding_constraints,
                 pose_supplier,
@@ -469,7 +469,7 @@ class PathfindThenFollowPath(SequentialCommandGroup):
                 *requirements,
                 target_path=goal_path
             ),
-            DeferredCommand(buildJoinCommand, requirements),
+            DeferredCommand(build_join_command, requirements),
             FollowPathCommand(
                 goal_path,
                 pose_supplier,

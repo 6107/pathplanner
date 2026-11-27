@@ -37,7 +37,7 @@ class SwerveSetpointGenerator:
         """
         self._config = config
         self._max_steer_velocity_rads_per_sec = max_steer_velocity_rads_per_sec
-        self._brownoutVoltage = 6.75
+        self._brownout_voltage = 6.75
 
     @classmethod
     def from_rots_per_sec(cls, config: RobotConfig, max_steer_velocity: float) -> "SwerveSetpointGenerator":
@@ -50,7 +50,7 @@ class SwerveSetpointGenerator:
         """
         return cls(config, rotations_to_radians(max_steer_velocity))
 
-    def generateSetpoint(self, prev_setpoint: SwerveSetpoint, desired_state_robot_relative: ChassisVelocities, dt: float,
+    def generate_setpoint(self, prev_setpoint: SwerveSetpoint, desired_state_robot_relative: ChassisVelocities, dt: float,
                          input_voltage: float = None, constraints: PathConstraints = None) -> SwerveSetpoint:
         """
         Generate a new setpoint. Note: Do not discretize ChassisVelocities passed into or returned from
@@ -75,31 +75,31 @@ class SwerveSetpointGenerator:
         if math.isnan(input_voltage):
             input_voltage = 12.0
         else:
-            input_voltage = max(input_voltage, self._brownoutVoltage)
+            input_voltage = max(input_voltage, self._brownout_voltage)
 
-        maxSpeed = self._config.moduleConfig.maxDriveVelocityMPS * min(1, input_voltage / 12)
+        max_speed = self._config.module_config.max_drive_velocity_mps * min(1, input_voltage / 12)
 
         # Limit the max velocities in desired state based on constraints
         if constraints is not None:
             vel = Translation2d(desired_state_robot_relative.vx, desired_state_robot_relative.vy)
-            linearVel = vel.norm()
-            if linearVel > constraints.maxVelocityMps:
-                vel = vel * (constraints.maxVelocityMps / linearVel)
+            linear_vel = vel.norm()
+            if linear_vel > constraints.max_velocity_mps:
+                vel = vel * (constraints.max_velocity_mps / linear_vel)
             desired_state_robot_relative = ChassisVelocities(vel.x, vel.y, max(min(desired_state_robot_relative.omega,
-                                                                               constraints.maxAngularVelocityRps),
-                                                                           -constraints.maxAngularVelocityRps))
+                                                                               constraints.max_angular_velocity_rps),
+                                                                           -constraints.max_angular_velocity_rps))
 
-        desired_module_states = self._config.toSwerveModuleVelocitys(desired_state_robot_relative)
+        desired_module_states = self._config.to_swerve_module_velocities(desired_state_robot_relative)
         # Make sure desired_state respects velocity limits.
-        SwerveDrive4Kinematics.desaturate_wheel_velocities(desired_module_states, maxSpeed)
-        desired_state_robot_relative = self._config.toChassisVelocities(desired_module_states)
+        SwerveDrive4Kinematics.desaturate_wheel_velocities(desired_module_states, max_speed)
+        desired_state_robot_relative = self._config.to_chassis_velocities(desired_module_states)
 
         # Special case: desired_state is a complete stop. In this case, module angle is arbitrary, so
         # just use the previous angle.
         need_to_steer = True
-        if self._epsilonEqualsSpeeds(desired_state_robot_relative, ChassisVelocities()):
+        if self._epsilon_equals_speeds(desired_state_robot_relative, ChassisVelocities()):
             need_to_steer = False
-            for m in range(self._config.numModules):
+            for m in range(self._config.num_modules):
                 desired_module_states[m].angle = prev_setpoint.module_states[m].angle
                 desired_module_states[m].velocity = 0.0
 
@@ -111,7 +111,7 @@ class SwerveSetpointGenerator:
         desired_vy: list[float] = []
         desired_heading: list[Rotation2d] = []
         all_modules_should_flip = True
-        for m in range(self._config.numModules):
+        for m in range(self._config.num_modules):
             prev_vx.append(
                 prev_setpoint.module_states[m].angle.cos() * prev_setpoint.module_states[m].velocity
             )
@@ -135,10 +135,10 @@ class SwerveSetpointGenerator:
                 required_rotation_rad = math.fabs((-prev_heading[m]).rotate_by(desired_heading[m]).radians())
                 if required_rotation_rad < math.pi / 2.0:
                     all_modules_should_flip = False
-        if all_modules_should_flip and not self._epsilonEqualsSpeeds(prev_setpoint.robot_relative_speeds, ChassisVelocities()) and not self._epsilonEqualsSpeeds(desired_state_robot_relative, ChassisVelocities()):
+        if all_modules_should_flip and not self._epsilon_equals_speeds(prev_setpoint.robot_relative_speeds, ChassisVelocities()) and not self._epsilon_equals_speeds(desired_state_robot_relative, ChassisVelocities()):
             # It will (likely) be faster to stop the robot, rotate the modules in place to the complement
             # of the desired angle, and accelerate again.
-            return self.generateSetpoint(prev_setpoint, ChassisVelocities(), dt, input_voltage, constraints)
+            return self.generate_setpoint(prev_setpoint, ChassisVelocities(), dt, input_voltage, constraints)
 
         # Compute the deltas between start and goal. We can then interpolate from the start state to
         # the goal state; then find the amount we can move from start towards goal in this cycle such
@@ -158,7 +158,7 @@ class SwerveSetpointGenerator:
         # Enforce steering velocity limits. We do this by taking the derivative of steering angle at
         # the current angle, and then backing out the maximum interpolant between start and goal
         # states. We remember the minimum across all modules, since that is the active constraint.
-        for m in range(self._config.numModules):
+        for m in range(self._config.num_modules):
             if not need_to_steer:
                 override_steering.append(prev_setpoint.module_states[m].angle)
                 continue
@@ -166,16 +166,16 @@ class SwerveSetpointGenerator:
 
             max_theta_step = dt * self._max_steer_velocity_rads_per_sec
 
-            if self._epsilonEquals(prev_setpoint.module_states[m].velocity, 0.0):
+            if self._epsilon_equals(prev_setpoint.module_states[m].velocity, 0.0):
                 # If module is stopped, we know that we will need to move straight to the final steering
                 # angle, so limit based purely on rotation in place.
-                if self._epsilonEquals(desired_module_states[m].velocity, 0.0):
+                if self._epsilon_equals(desired_module_states[m].velocity, 0.0):
                     # Goal angle doesn't matter. Just leave module at its current angle.
                     override_steering[m] = prev_setpoint.module_states[m].angle
                     continue
 
                 necessary_rotation = (-prev_setpoint.module_states[m].angle).rotate_by(desired_module_states[m].angle)
-                if self.flipHeading(necessary_rotation):
+                if self.flip_heading(necessary_rotation):
                     necessary_rotation = necessary_rotation.rotate_by(Rotation2d(math.pi))
 
                 # radians() bounds to +/- pi.
@@ -201,11 +201,11 @@ class SwerveSetpointGenerator:
             # We do this by changing max_theta_step to the maximum change in heading over dt
             # that would create a large enough radius to keep the centripetal force under the
             # friction force.
-            max_heading_change = (dt * self._config.wheelFrictionForce) / ((self._config.massKG / self._config.numModules)
+            max_heading_change = (dt * self._config.wheel_friction_force) / ((self._config.mass_kg / self._config.num_modules)
                    * math.fabs(prev_setpoint.module_states[m].velocity))
             max_theta_step = min(max_theta_step, max_heading_change)
 
-            s = self._findSteeringMaxS(
+            s = self._find_steering_max_s(
                 prev_vx[m],
                 prev_vy[m],
                 prev_heading[m].radians(),
@@ -219,19 +219,19 @@ class SwerveSetpointGenerator:
         # Enforce drive wheel torque limits
         chassis_force_vec = Translation2d()
         chassis_torque = 0.0
-        for m in range(self._config.numModules):
-            last_vel_rad_per_sec = prev_setpoint.module_states[m].velocity / self._config.moduleConfig.wheelRadiusMeters
+        for m in range(self._config.num_modules):
+            last_vel_rad_per_sec = prev_setpoint.module_states[m].velocity / self._config.module_config.wheel_radius_meters
             # Use the current battery voltage since we won't be able to supply 12v if the
             # battery is sagging down to 11v, which will affect the max torque output
-            current_draw = self._config.moduleConfig.driveMotor.current(abs(last_vel_rad_per_sec), input_voltage)
+            current_draw = self._config.module_config.drive_motor.current(abs(last_vel_rad_per_sec), input_voltage)
             reverse_current_draw = abs(
-                self._config.moduleConfig.driveMotor.current(abs(last_vel_rad_per_sec), -input_voltage))
-            current_draw = min(current_draw, self._config.moduleConfig.driveCurrentLimit)
+                self._config.module_config.drive_motor.current(abs(last_vel_rad_per_sec), -input_voltage))
+            current_draw = min(current_draw, self._config.module_config.drive_current_limit)
             current_draw = max(current_draw, 0.0)
-            reverse_current_draw = min(reverse_current_draw, self._config.moduleConfig.driveCurrentLimit)
+            reverse_current_draw = min(reverse_current_draw, self._config.module_config.drive_current_limit)
             reverse_current_draw = max(reverse_current_draw, 0.0)
-            forward_module_torque = self._config.moduleConfig.driveMotor.torque(current_draw)
-            reverse_module_torque = self._config.moduleConfig.driveMotor.torque(reverse_current_draw)
+            forward_module_torque = self._config.module_config.drive_motor.torque(current_draw)
+            reverse_module_torque = self._config.module_config.drive_motor.torque(reverse_current_draw)
 
             prev_speed = prev_setpoint.module_states[m].velocity
             desired_module_states[m].optimize(prev_setpoint.module_states[m].angle)
@@ -240,51 +240,51 @@ class SwerveSetpointGenerator:
             force_sign = 1
             force_angle = prev_setpoint.module_states[m].angle
             module_torque = 0.0
-            if self._epsilonEquals(prev_speed, 0.0) or (prev_speed > 0 and desired_speed >= prev_speed) or (prev_speed < 0 and desired_speed <= prev_speed):
+            if self._epsilon_equals(prev_speed, 0.0) or (prev_speed > 0 and desired_speed >= prev_speed) or (prev_speed < 0 and desired_speed <= prev_speed):
                 module_torque = forward_module_torque
                 # Torque loss will be fighting motor
-                module_torque -= self._config.moduleConfig.torqueLoss
+                module_torque -= self._config.module_config.torque_loss
                 force_sign = 1  # Force will be applied in direction of module
                 if prev_speed < 0:
                     force_angle = force_angle + Rotation2d(math.pi)
             else:
                 module_torque = reverse_module_torque
                 # Torque loss will be helping the motor
-                module_torque += self._config.moduleConfig.torqueLoss
+                module_torque += self._config.module_config.torque_loss
                 force_sign = -1  # Force will be applied in opposite direction of module
                 if prev_speed > 0:
                     force_angle = force_angle + Rotation2d(math.pi)
 
             # Limit torque to prevent wheel slip
-            module_torque = min(module_torque, self._config.maxTorqueFriction)
+            module_torque = min(module_torque, self._config.max_torque_friction)
 
-            force_at_carpet = module_torque / self._config.moduleConfig.wheelRadiusMeters
+            force_at_carpet = module_torque / self._config.module_config.wheel_radius_meters
             module_force_vec = Translation2d(force_at_carpet * force_sign, force_angle)
 
             # Add the module force vector to the chassis force vector
             chassis_force_vec = chassis_force_vec + module_force_vec
 
             # Calculate the torque this module will apply to the chassis
-            if not self._epsilonEquals(0.0, module_force_vec.norm()):
-                angle_to_module = self._config.moduleLocations[m].angle()
+            if not self._epsilon_equals(0.0, module_force_vec.norm()):
+                angle_to_module = self._config.module_locations[m].angle()
                 theta = module_force_vec.angle() - angle_to_module
-                chassis_torque += force_at_carpet * self._config.modulePivotDistance[m] * theta.sin()
+                chassis_torque += force_at_carpet * self._config.module_pivot_distance[m] * theta.sin()
 
-        chassis_accel_vec = chassis_force_vec / self._config.massKG
+        chassis_accel_vec = chassis_force_vec / self._config.mass_kg
         chassis_angular_accel = chassis_torque / self._config.MOI
 
         if constraints is not None:
-            linearAccel = chassis_accel_vec.norm()
-            if linearAccel > constraints.maxAccelerationMpsSq:
-                chassis_accel_vec = chassis_accel_vec * (constraints.maxAccelerationMpsSq / linearAccel)
-            chassis_angular_accel = max(min(chassis_angular_accel, constraints.maxAngularAccelerationRpsSq),
-                                        -constraints.maxAngularAccelerationRpsSq)
+            linear_accel = chassis_accel_vec.norm()
+            if linear_accel > constraints.max_acceleration_mps_sq:
+                chassis_accel_vec = chassis_accel_vec * (constraints.max_acceleration_mps_sq / linear_accel)
+            chassis_angular_accel = max(min(chassis_angular_accel, constraints.max_angular_acceleration_rps_sq),
+                                        -constraints.max_angular_acceleration_rps_sq)
 
         # Use kinematics to convert chassis accelerations to module accelerations
         chassis_accel = ChassisVelocities(chassis_accel_vec.x, chassis_accel_vec.y, chassis_angular_accel)
-        accel_states = self._config.toSwerveModuleVelocitys(chassis_accel)
+        accel_states = self._config.to_swerve_module_velocities(chassis_accel)
 
-        for m in range(self._config.numModules):
+        for m in range(self._config.num_modules):
             if min_s == 0.0:
                 break
 
@@ -294,7 +294,7 @@ class SwerveSetpointGenerator:
             vy_min_s = desired_vy[m] if min_s == 1.0 else (desired_vy[m] - prev_vy[m]) * min_s + prev_vy[m]
             # Find the max s for this drive wheel. Search on the interval between 0 and min_s, because we
             # already know we can't go faster than that.
-            s = self._findDriveMaxS(prev_vx[m], prev_vy[m], vx_min_s, vy_min_s, max_vel_step)
+            s = self._find_drive_max_s(prev_vx[m], prev_vy[m], vx_min_s, vy_min_s, max_vel_step)
             min_s = min(min_s, s)
 
         ret_speeds = ChassisVelocities(
@@ -308,56 +308,56 @@ class SwerveSetpointGenerator:
         prev_vel_y = prev_setpoint.robot_relative_speeds.vy
         chassis_accel_x = (ret_speeds.vx - prev_vel_x) / dt
         chassis_accel_y = (ret_speeds.vy - prev_vel_y) / dt
-        chassis_force_x = chassis_accel_x * self._config.massKG
-        chassis_force_y = chassis_accel_y * self._config.massKG
+        chassis_force_x = chassis_accel_x * self._config.mass_kg
+        chassis_force_y = chassis_accel_y * self._config.mass_kg
 
         angular_accel = (ret_speeds.omega - prev_setpoint.robot_relative_speeds.omega) / dt
         ang_torque = angular_accel * self._config.MOI
         chassis_forces = ChassisVelocities(chassis_force_x, chassis_force_y, ang_torque)
 
-        wheel_forces = self._config.chassisForcesToWheelForceVectors(chassis_forces)
+        wheel_forces = self._config.chassis_forces_to_wheel_force_vectors(chassis_forces)
 
-        ret_states = self._config.toSwerveModuleVelocitys(ret_speeds)
-        accel_FF = []
-        linear_force_FF = []
-        torque_current_FF = []
-        force_X_FF = []
-        force_Y_FF = []
-        for m in range(self._config.numModules):
+        ret_states = self._config.to_swerve_module_velocities(ret_speeds)
+        accel_ff = []
+        linear_force_ff = []
+        torque_current_ff = []
+        force_x_ff = []
+        force_y_ff = []
+        for m in range(self._config.num_modules):
             wheel_force_dist = wheel_forces[m].norm()
             applied_force = wheel_force_dist * (wheel_forces[m].angle() - ret_states[m].angle).cos() if wheel_force_dist > 1e-6 else 0.0
-            wheel_torque = applied_force * self._config.moduleConfig.wheelRadiusMeters
-            torque_current = self._config.moduleConfig.driveMotor.current(wheel_torque)
+            wheel_torque = applied_force * self._config.module_config.wheel_radius_meters
+            torque_current = self._config.module_config.drive_motor.current(wheel_torque)
 
             maybe_override = override_steering[m]
             if maybe_override is not None:
                 override = maybe_override
-                if self.flipHeading((-ret_states[m].angle).rotate_by(override)):
+                if self.flip_heading((-ret_states[m].angle).rotate_by(override)):
                     ret_states[m].velocity *= -1.0
                     applied_force *= -1.0
                     torque_current *= -1.0
                 ret_states[m].angle = override
             delta_rotation = (-prev_setpoint.module_states[m].angle).rotate_by(ret_states[m].angle)
-            if self.flipHeading(delta_rotation):
+            if self.flip_heading(delta_rotation):
                 ret_states[m].angle = ret_states[m].angle.rotate_by(Rotation2d.from_degrees(180))
                 ret_states[m].velocity *= -1.0
                 applied_force *= -1.0
                 torque_current *= -1.0
 
-            accel_FF.append((ret_states[m].velocity - prev_setpoint.module_states[m].velocity) / dt)
-            linear_force_FF.append(applied_force)
-            torque_current_FF.append(torque_current)
-            force_X_FF.append(wheel_forces[m].x)
-            force_Y_FF.append(wheel_forces[m].y)
+            accel_ff.append((ret_states[m].velocity - prev_setpoint.module_states[m].velocity) / dt)
+            linear_force_ff.append(applied_force)
+            torque_current_ff.append(torque_current)
+            force_x_ff.append(wheel_forces[m].x)
+            force_y_ff.append(wheel_forces[m].y)
 
         return SwerveSetpoint(
             ret_speeds,
             ret_states,
-            DriveFeedforwards(accel_FF, linear_force_FF, torque_current_FF, force_X_FF, force_Y_FF)
+            DriveFeedforwards(accel_ff, linear_force_ff, torque_current_ff, force_x_ff, force_y_ff)
         )
 
     @staticmethod
-    def flipHeading(prev_to_goal: Rotation2d) -> bool:
+    def flip_heading(prev_to_goal: Rotation2d) -> bool:
         """
         Check if it would be faster to go to the opposite of the goal heading (and reverse drive
         direction).
@@ -369,7 +369,7 @@ class SwerveSetpointGenerator:
         return math.fabs(prev_to_goal.radians()) > math.pi / 2.0
 
     @staticmethod
-    def _unwrapAngle(ref: float, angle: float) -> float:
+    def _unwrap_angle(ref: float, angle: float) -> float:
         diff = angle - ref
         if diff > math.pi:
             return angle - 2.0 * math.pi
@@ -379,7 +379,7 @@ class SwerveSetpointGenerator:
             return angle
 
     @classmethod
-    def _findSteeringMaxS(
+    def _find_steering_max_s(
             cls,
             x_0: float,
             y_0: float,
@@ -389,7 +389,7 @@ class SwerveSetpointGenerator:
             theta_1: float,
             max_deviation: float
     ) -> float:
-        theta_1 = cls._unwrapAngle(theta_0, theta_1)
+        theta_1 = cls._unwrap_angle(theta_0, theta_1)
         diff = theta_1 - theta_0
         if math.fabs(diff) <= max_deviation:
             # Can go all the way to s=1
@@ -416,7 +416,7 @@ class SwerveSetpointGenerator:
         return h_0 / (h_0 - h_1)
 
     @classmethod
-    def _findDriveMaxS(
+    def _find_drive_max_s(
             cls,
             x_0: float,
             y_0: float,
@@ -483,7 +483,7 @@ class SwerveSetpointGenerator:
         return 1.0
 
     @classmethod
-    def _epsilonEquals(
+    def _epsilon_equals(
             cls,
             a: float,
             b: float,
@@ -492,16 +492,16 @@ class SwerveSetpointGenerator:
         return (a - epsilon <= b) and (a + epsilon >= b)
 
     @classmethod
-    def _epsilonEqualsSpeeds(
+    def _epsilon_equals_speeds(
             cls,
             a: ChassisVelocities,
             b: ChassisVelocities,
             epsilon: float = _k_epsilon
     ) -> bool:
         return (
-                cls._epsilonEquals(a.vx, b.vx, epsilon)
-                and cls._epsilonEquals(a.vy, b.vy, epsilon)
-                and cls._epsilonEquals(a.omega, b.omega, epsilon)
+                cls._epsilon_equals(a.vx, b.vx, epsilon)
+                and cls._epsilon_equals(a.vy, b.vy, epsilon)
+                and cls._epsilon_equals(a.omega, b.omega, epsilon)
         )
 
     @staticmethod

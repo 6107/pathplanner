@@ -6,9 +6,9 @@ from enum import Enum
 import math
 from typing import List
 
-def translation2dFromJson(translationJson: dict) -> Translation2d:
-    x = float(translationJson['x'])
-    y = float(translationJson['y'])
+def translation2d_from_json(translation_json: dict) -> Translation2d:
+    x = float(translation_json['x'])
+    y = float(translation_json['y'])
     return Translation2d(x, y)
 
 
@@ -19,35 +19,35 @@ class FieldSymmetry(Enum):
 
 @dataclass(frozen=True)
 class DriveFeedforwards:
-    accelerationsMPS: List[float] = field(default_factory=list)
-    forcesNewtons: List[float] = field(default_factory=list)
-    torqueCurrentsAmps: List[float] = field(default_factory=list)
-    robotRelativeForcesXNewtons: List[float] = field(default_factory=list)
-    robotRelativeForcesYNewtons: List[float] = field(default_factory=list)
+    accelerations_mps: List[float] = field(default_factory=list)
+    forces_newtons: List[float] = field(default_factory=list)
+    torque_currents_amps: List[float] = field(default_factory=list)
+    robot_relative_forces_x_newtons: List[float] = field(default_factory=list)
+    robot_relative_forces_y_newtons: List[float] = field(default_factory=list)
 
     @staticmethod
-    def zeros(numModules: int) -> 'DriveFeedforwards':
+    def zeros(num_modules: int) -> 'DriveFeedforwards':
         """
         Create drive feedforwards consisting of all zeros
 
-        :param numModules: Number of drive modules
+        :param num_modules: Number of drive modules
         :return: Zero feedforwards
         """
         return DriveFeedforwards(
-            [0.0] * numModules,
-            [0.0] * numModules,
-            [0.0] * numModules,
-            [0.0] * numModules,
-            [0.0] * numModules
+            [0.0] * num_modules,
+            [0.0] * num_modules,
+            [0.0] * num_modules,
+            [0.0] * num_modules,
+            [0.0] * num_modules
         )
 
-    def interpolate(self, endVal: 'DriveFeedforwards', t: float) -> 'DriveFeedforwards':
+    def interpolate(self, end_val: 'DriveFeedforwards', t: float) -> 'DriveFeedforwards':
         return DriveFeedforwards(
-            DriveFeedforwards._interpolateList(self.accelerationsMPS, endVal.accelerationsMPS, t),
-            DriveFeedforwards._interpolateList(self.forcesNewtons, endVal.forcesNewtons, t),
-            DriveFeedforwards._interpolateList(self.torqueCurrentsAmps, endVal.torqueCurrentsAmps, t),
-            DriveFeedforwards._interpolateList(self.robotRelativeForcesXNewtons, endVal.robotRelativeForcesXNewtons, t),
-            DriveFeedforwards._interpolateList(self.robotRelativeForcesYNewtons, endVal.robotRelativeForcesYNewtons, t)
+            DriveFeedforwards._interpolate_list(self.accelerations_mps, end_val.accelerations_mps, t),
+            DriveFeedforwards._interpolate_list(self.forces_newtons, end_val.forces_newtons, t),
+            DriveFeedforwards._interpolate_list(self.torque_currents_amps, end_val.torque_currents_amps, t),
+            DriveFeedforwards._interpolate_list(self.robot_relative_forces_x_newtons, end_val.robot_relative_forces_x_newtons, t),
+            DriveFeedforwards._interpolate_list(self.robot_relative_forces_y_newtons, end_val.robot_relative_forces_y_newtons, t)
         )
 
     def reverse(self) -> 'DriveFeedforwards':
@@ -56,14 +56,14 @@ class DriveFeedforwards:
 
         :return: Reversed feedforwards
         """
-        if len(self.accelerationsMPS) != 2:
+        if len(self.accelerations_mps) != 2:
             raise RuntimeError('Feedforwards should only be reversed for differential drive trains')
         return DriveFeedforwards(
-            [-self.accelerationsMPS[1], -self.accelerationsMPS[0]],
-            [-self.forcesNewtons[1], -self.forcesNewtons[0]],
-            [-self.torqueCurrentsAmps[1], -self.torqueCurrentsAmps[0]],
-            [-self.robotRelativeForcesXNewtons[1], -self.robotRelativeForcesXNewtons[0]],
-            [-self.robotRelativeForcesYNewtons[1], -self.robotRelativeForcesYNewtons[0]]
+            [-self.accelerations_mps[1], -self.accelerations_mps[0]],
+            [-self.forces_newtons[1], -self.forces_newtons[0]],
+            [-self.torque_currents_amps[1], -self.torque_currents_amps[0]],
+            [-self.robot_relative_forces_x_newtons[1], -self.robot_relative_forces_x_newtons[0]],
+            [-self.robot_relative_forces_y_newtons[1], -self.robot_relative_forces_y_newtons[0]]
         )
 
     def flip(self) -> 'DriveFeedforwards':
@@ -73,75 +73,75 @@ class DriveFeedforwards:
         :return: Flipped feedforwards
         """
         return DriveFeedforwards(
-            FlippingUtil.flipFeedforwards(self.accelerationsMPS),
-            FlippingUtil.flipFeedforwards(self.forcesNewtons),
-            FlippingUtil.flipFeedforwards(self.torqueCurrentsAmps),
-            FlippingUtil.flipFeedforwardXs(self.robotRelativeForcesXNewtons),
-            FlippingUtil.flipFeedforwardYs(self.robotRelativeForcesYNewtons)
+            FlippingUtil.flip_feedforwards(self.accelerations_mps),
+            FlippingUtil.flip_feedforwards(self.forces_newtons),
+            FlippingUtil.flip_feedforwards(self.torque_currents_amps),
+            FlippingUtil.flip_feedforward_xs(self.robot_relative_forces_x_newtons),
+            FlippingUtil.flip_feedforward_ys(self.robot_relative_forces_y_newtons)
         )
 
     @staticmethod
-    def _interpolateList(a: List[float], b: List[float], t: float) -> List[float]:
-        return [floatLerp(a[i], b[i], t) for i in range(len(a))]
+    def _interpolate_list(a: List[float], b: List[float], t: float) -> List[float]:
+        return [float_lerp(a[i], b[i], t) for i in range(len(a))]
 
 
 class FlippingUtil:
-    symmetryType: FieldSymmetry = FieldSymmetry.kRotational
-    fieldSizeX: float = 16.54
-    fieldSizeY: float = 8.07 # Feet to meters
+    symmetry_type: FieldSymmetry = FieldSymmetry.kRotational
+    field_size_x: float = 16.54
+    field_size_y: float = 8.07 # Feet to meters
 
     @staticmethod
-    def flipFieldPosition(pos: Translation2d) -> Translation2d:
+    def flip_field_position(pos: Translation2d) -> Translation2d:
         """
         Flip a field position to the other side of the field, maintaining a blue alliance origin
 
         :param pos: The position to flip
         :return: The flipped position
         """
-        if FlippingUtil.symmetryType == FieldSymmetry.kMirrored:
-            return Translation2d(FlippingUtil.fieldSizeX - pos.x, pos.y)
+        if FlippingUtil.symmetry_type == FieldSymmetry.kMirrored:
+            return Translation2d(FlippingUtil.field_size_x - pos.x, pos.y)
         else:
-            return Translation2d(FlippingUtil.fieldSizeX - pos.x, FlippingUtil.fieldSizeY - pos.y)
+            return Translation2d(FlippingUtil.field_size_x - pos.x, FlippingUtil.field_size_y - pos.y)
 
     @staticmethod
-    def flipFieldRotation(rotation: Rotation2d) -> Rotation2d:
+    def flip_field_rotation(rotation: Rotation2d) -> Rotation2d:
         """
         Flip a field rotation to the other side of the field, maintaining a blue alliance origin
 
         :param rotation: The rotation to flip
         :return: The flipped rotation
         """
-        if FlippingUtil.symmetryType == FieldSymmetry.kMirrored:
+        if FlippingUtil.symmetry_type == FieldSymmetry.kMirrored:
             return Rotation2d(math.pi) - rotation
         else:
             return rotation - Rotation2d(math.pi)
 
     @staticmethod
-    def flipFieldPose(pose: Pose2d) -> Pose2d:
+    def flip_field_pose(pose: Pose2d) -> Pose2d:
         """
         Flip a field pose to the other side of the field, maintaining a blue alliance origin
 
         :param pose: The pose to flip
         :return: The flipped pose
         """
-        return Pose2d(FlippingUtil.flipFieldPosition(pose.translation()),
-                      FlippingUtil.flipFieldRotation(pose.rotation()))
+        return Pose2d(FlippingUtil.flip_field_position(pose.translation()),
+                      FlippingUtil.flip_field_rotation(pose.rotation()))
 
     @staticmethod
-    def flipFieldSpeeds(fieldSpeeds: ChassisVelocities) -> ChassisVelocities:
+    def flip_field_speeds(field_speeds: ChassisVelocities) -> ChassisVelocities:
         """
         Flip field relative chassis speeds for the other side of the field, maintaining a blue alliance origin
 
-        :param fieldSpeeds: Field relative chassis speeds
+        :param field_speeds: Field relative chassis speeds
         :return: Flipped speeds
         """
-        if FlippingUtil.symmetryType == FieldSymmetry.kMirrored:
-            return ChassisVelocities(-fieldSpeeds.vx, fieldSpeeds.vy, -fieldSpeeds.omega)
+        if FlippingUtil.symmetry_type == FieldSymmetry.kMirrored:
+            return ChassisVelocities(-field_speeds.vx, field_speeds.vy, -field_speeds.omega)
         else:
-            return ChassisVelocities(-fieldSpeeds.vx, -fieldSpeeds.vy, fieldSpeeds.omega)
+            return ChassisVelocities(-field_speeds.vx, -field_speeds.vy, field_speeds.omega)
 
     @staticmethod
-    def flipFeedforwards(feedforwards: List[float]) -> List[float]:
+    def flip_feedforwards(feedforwards: List[float]) -> List[float]:
         """
         Flip a list of drive feedforwards for the other side of the field.
         Only does anything if mirrored symmetry is used
@@ -149,7 +149,7 @@ class FlippingUtil:
         :param feedforwards: List of drive feedforwards
         :return: The flipped feedforwards
         """
-        if FlippingUtil.symmetryType == FieldSymmetry.kMirrored:
+        if FlippingUtil.symmetry_type == FieldSymmetry.kMirrored:
             if len(feedforwards) == 4:
                 return [feedforwards[1], feedforwards[0], feedforwards[3], feedforwards[2]]
             elif len(feedforwards) == 2:
@@ -157,32 +157,32 @@ class FlippingUtil:
         return feedforwards
 
     @staticmethod
-    def flipFeedforwardXs(feedforwardXs: List[float]) -> List[float]:
+    def flip_feedforward_xs(feedforward_xs: List[float]) -> List[float]:
         """
         Flip a list of drive feedforward X components for the other side of
         the field. Only does anything if mirrored symmetry is used
 
-        :param feedforwardXs: List of drive feedforward X components
+        :param feedforward_xs: List of drive feedforward X components
         :return: The flipped feedforward X components
         """
-        return FlippingUtil.flipFeedforwards(feedforwardXs)
+        return FlippingUtil.flip_feedforwards(feedforward_xs)
 
     @staticmethod
-    def flipFeedforwardYs(feedforwardYs: List[float]) -> List[float]:
+    def flip_feedforward_ys(feedforward_ys: List[float]) -> List[float]:
         """
         Flip a list of drive feedforward Y components for the other side of
         the field. Only does anything if mirrored symmetry is used
 
-        :param feedforwardYs: List of drive feedforward Y components
+        :param feedforward_ys: List of drive feedforward Y components
         :return: The flipped feedforward Y components
         """
-        flippedFeedforwardYs = FlippingUtil.flipFeedforwards(feedforwardYs)
-        if FlippingUtil.symmetryType == FieldSymmetry.kMirrored:
-            return [-feedforward for feedforward in flippedFeedforwardYs]
-        return flippedFeedforwardYs
+        flipped_feedforward_ys = FlippingUtil.flip_feedforwards(feedforward_ys)
+        if FlippingUtil.symmetry_type == FieldSymmetry.kMirrored:
+            return [-feedforward for feedforward in flipped_feedforward_ys]
+        return flipped_feedforward_ys
 
 
-def floatLerp(start_val: float, end_val: float, t: float) -> float:
+def float_lerp(start_val: float, end_val: float, t: float) -> float:
     """
     Interpolate between two floats
 
@@ -194,7 +194,7 @@ def floatLerp(start_val: float, end_val: float, t: float) -> float:
     return start_val + (end_val - start_val) * t
 
 
-def translationLerp(a: Translation2d, b: Translation2d, t: float) -> Translation2d:
+def translation_lerp(a: Translation2d, b: Translation2d, t: float) -> Translation2d:
     """
     Linear interpolation between two Translation2ds
 
@@ -206,7 +206,7 @@ def translationLerp(a: Translation2d, b: Translation2d, t: float) -> Translation
     return a + ((b - a) * t)
 
 
-def rotationLerp(a: Rotation2d, b: Rotation2d, t: float) -> Rotation2d:
+def rotation_lerp(a: Rotation2d, b: Rotation2d, t: float) -> Rotation2d:
     """
     Interpolate between two Rotation2ds
 
@@ -218,7 +218,7 @@ def rotationLerp(a: Rotation2d, b: Rotation2d, t: float) -> Rotation2d:
     return a + ((b - a) * t)
 
 
-def poseLerp(a: Pose2d, b: Pose2d, t: float) -> Pose2d:
+def pose_lerp(a: Pose2d, b: Pose2d, t: float) -> Pose2d:
     """
     Interpolate between two Pose2ds
 
@@ -230,7 +230,7 @@ def poseLerp(a: Pose2d, b: Pose2d, t: float) -> Pose2d:
     return a + ((b - a) * t)
 
 
-def quadraticLerp(a: Translation2d, b: Translation2d, c: Translation2d, t: float) -> Translation2d:
+def quadratic_lerp(a: Translation2d, b: Translation2d, c: Translation2d, t: float) -> Translation2d:
     """
     Quadratic interpolation between Translation2ds
 
@@ -240,12 +240,12 @@ def quadraticLerp(a: Translation2d, b: Translation2d, c: Translation2d, t: float
     :param t: Interpolation factor (0.0-1.0)
     :return: Interpolated value
     """
-    p0 = translationLerp(a, b, t)
-    p1 = translationLerp(b, c, t)
-    return translationLerp(p0, p1, t)
+    p0 = translation_lerp(a, b, t)
+    p1 = translation_lerp(b, c, t)
+    return translation_lerp(p0, p1, t)
 
 
-def cubicLerp(a: Translation2d, b: Translation2d, c: Translation2d, d: Translation2d, t: float) -> Translation2d:
+def cubic_lerp(a: Translation2d, b: Translation2d, c: Translation2d, d: Translation2d, t: float) -> Translation2d:
     """
     Cubic interpolation between Translation2ds
 
@@ -256,12 +256,12 @@ def cubicLerp(a: Translation2d, b: Translation2d, c: Translation2d, d: Translati
     :param t: Interpolation factor (0.0-1.0)
     :return: Interpolated value
     """
-    p0 = quadraticLerp(a, b, c, t)
-    p1 = quadraticLerp(b, c, d, t)
-    return translationLerp(p0, p1, t)
+    p0 = quadratic_lerp(a, b, c, t)
+    p1 = quadratic_lerp(b, c, d, t)
+    return translation_lerp(p0, p1, t)
 
 
-def calculateRadius(a: Translation2d, b: Translation2d, c: Translation2d) -> float:
+def calculate_radius(a: Translation2d, b: Translation2d, c: Translation2d) -> float:
     """
     Calculate the curve radius given 3 points on the curve
 
