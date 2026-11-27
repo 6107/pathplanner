@@ -3,6 +3,7 @@ from typing import Union, List
 from wpimath import Translation2d, Rotation2d
 from wpimath import DifferentialDriveKinematics, SwerveDrive4Kinematics, SwerveModuleVelocity, ChassisVelocities, DifferentialDriveWheelVelocities
 from wpimath import DCMotor
+from .util import angle_or_zero
 import os
 import json
 from wpilib import get_deploy_directory
@@ -122,7 +123,7 @@ class RobotConfig:
 
         self._force_kinematics = np.zeros((self.num_modules * 2, 3))
         for i in range(self.num_modules):
-            mod_pos_reciprocal = Translation2d(1.0 / self.module_locations[i].norm(), self.module_locations[i].angle())
+            mod_pos_reciprocal = Translation2d(1.0 / self.module_locations[i].norm(), angle_or_zero(self.module_locations[i]))
             self._force_kinematics[i * 2] = [1.0, 0.0, -mod_pos_reciprocal.y]
             self._force_kinematics[i * 2 + 1] = [0.0, 1.0, mod_pos_reciprocal.x]
 

@@ -6,6 +6,17 @@ from enum import Enum
 import math
 from typing import List
 
+def angle_or_zero(translation: Translation2d) -> Rotation2d:
+    """
+    Get the angle of a translation, or a zero rotation if the translation has zero length.
+
+    :param translation: The translation
+    :return: The angle of the translation, or Rotation2d() for a zero-length translation
+    """
+    angle = translation.angle()
+    return angle if angle is not None else Rotation2d()
+
+
 def translation2d_from_json(translation_json: dict) -> Translation2d:
     x = float(translation_json['x'])
     y = float(translation_json['y'])

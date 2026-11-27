@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from wpimath import Translation2d, Pose2d
 import time
 
+from .util import angle_or_zero
 from .path import PathConstraints, GoalEndState, PathPlannerPath, Waypoint
 import math
 from threading import Thread, RLock
@@ -395,23 +396,23 @@ class LocalADStar(Pathfinder):
         if len(field_pos_path) < 2:
             return []
 
-        path_poses = [Pose2d(field_pos_path[0], (field_pos_path[1] - field_pos_path[0]).angle())]
+        path_poses = [Pose2d(field_pos_path[0], angle_or_zero(field_pos_path[1] - field_pos_path[0]))]
         for i in range(1, len(field_pos_path) - 1):
             last = field_pos_path[i - 1]
             current = field_pos_path[i]
             next = field_pos_path[i + 1]
 
             anchor1 = ((current - last) * LocalADStar._SMOOTHING_ANCHOR_PCT) + last
-            heading1 = (current - last).angle()
+            heading1 = angle_or_zero(current - last)
             anchor2 = ((current - next) * LocalADStar._SMOOTHING_ANCHOR_PCT) + next
-            heading2 = (next - anchor2).angle()
+            heading2 = angle_or_zero(next - anchor2)
 
             path_poses.append(Pose2d(anchor1, heading1))
             path_poses.append(Pose2d(anchor2, heading2))
 
         path_poses.append(Pose2d(
             field_pos_path[-1],
-            (field_pos_path[-1] - field_pos_path[-2]).angle()
+            angle_or_zero(field_pos_path[-1] - field_pos_path[-2])
         ))
 
         return PathPlannerPath.waypoints_from_poses(path_poses)

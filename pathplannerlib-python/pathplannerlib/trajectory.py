@@ -4,7 +4,7 @@ import math
 from dataclasses import dataclass, field
 from wpimath import Translation2d, Rotation2d, Pose2d
 from wpimath import ChassisVelocities, SwerveModuleVelocity
-from .util import float_lerp, rotation_lerp, calculate_radius, FlippingUtil, DriveFeedforwards
+from .util import angle_or_zero, float_lerp, rotation_lerp, calculate_radius, FlippingUtil, DriveFeedforwards
 from .config import RobotConfig
 from .events import *
 from typing import List, Union, TYPE_CHECKING
@@ -267,9 +267,9 @@ class PathPlannerTrajectory:
                         for m in range(config.num_modules):
                             wheel_force_dist = wheel_forces[m].norm()
                             applied_force = 0.0 if wheel_force_dist <= 1e-6 else wheel_force_dist * (
-                                    wheel_forces[m].angle() - state.module_states[m].angle).cos()
+                                    angle_or_zero(wheel_forces[m]) - state.module_states[m].angle).cos()
                             wheel_torque = applied_force * config.module_config.wheel_radius_meters
-                            torque_current = wheel_torque / config.module_config.drive_motor.Kt
+                            torque_current = wheel_torque / config.module_config.drive_motor.kt
 
                             accel_ff.append((state.module_states[m].velocity - prev_state.module_states[m].velocity) / dt)
                             linear_force_ff.append(applied_force)
@@ -472,7 +472,7 @@ def _generate_states(states: List[PathPlannerTrajectoryState], path: PathPlanner
             if heading_translation.norm() <= 1e-6:
                 state.heading = Rotation2d()
             else:
-                state.heading = heading_translation.angle()
+                state.heading = angle_or_zero(heading_translation)
         else:
             state.heading = states[i - 1].heading
 
@@ -502,7 +502,7 @@ def _generate_states(states: List[PathPlannerTrajectoryState], path: PathPlanner
                 if field_translation.norm() <= 1e-6:
                     states[i].module_states[m].field_angle = Rotation2d()
                 else:
-                    states[i].module_states[m].field_angle = field_translation.angle()
+                    states[i].module_states[m].field_angle = angle_or_zero(field_translation)
                 states[i].module_states[m].angle = states[i].module_states[m].field_angle - states[i].pose.rotation()
             else:
                 states[i].module_states[m].field_angle = states[i - 1].module_states[m].field_angle
@@ -536,11 +536,11 @@ def _forward_accel_pass(states: List[PathPlannerTrajectoryState], config: RobotC
             linear_force_vec = linear_force_vec + force_vec
 
             # Calculate the torque this module will apply to the robot
-            angle_to_module = (state.module_states[m].field_pos - state.pose.translation()).angle()
+            angle_to_module = angle_or_zero(state.module_states[m].field_pos - state.pose.translation())
             if force_vec.norm() <= 1e-6:
                 theta = Rotation2d() - angle_to_module
             else:
-                theta = force_vec.angle() - angle_to_module
+                theta = angle_or_zero(force_vec) - angle_to_module
             total_torque += force_at_carpet * config.module_pivot_distance[m] * theta.sin()
 
         # Use the robot accelerations to calculate how each module should accelerate
@@ -639,11 +639,11 @@ def _reverse_accel_pass(states: List[PathPlannerTrajectoryState], config: RobotC
             linear_force_vec = linear_force_vec + force_vec
 
             # Calculate the torque this module will apply to the robot
-            angle_to_module = (state.module_states[m].field_pos - state.pose.translation()).angle()
+            angle_to_module = angle_or_zero(state.module_states[m].field_pos - state.pose.translation())
             if force_vec.norm() <= 1e-6:
                 theta = Rotation2d() - angle_to_module
             else:
-                theta = force_vec.angle() - angle_to_module
+                theta = angle_or_zero(force_vec) - angle_to_module
             total_torque += force_at_carpet * config.module_pivot_distance[m] * theta.sin()
 
         # Use the robot accelerations to calculate how each module should accelerate

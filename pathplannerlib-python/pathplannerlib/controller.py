@@ -249,34 +249,18 @@ class PPLTVController(PathFollowingController, LTVUnicycleController):
 
     def __init__(self, *args, **kwargs):
         """
-        __init__(*args, **kwargs)
-        Overloaded function.
+        Constructs a linear time-varying unicycle controller. Accepts either
+        (dt) or (q_elems, r_elems, dt), matching wpimath.LTVUnicycleController.
 
-        1. __init__(self, dt: wpimath.units.seconds, maxVelocity: wpimath.units.meters_per_second = 9.0) -> None
-
-        Constructs a linear time-varying unicycle controller with default maximum
-        desired error tolerances of (0.0625 m, 0.125 m, 2 rad) and default maximum
-        desired control effort of (1 m/s, 2 rad/s).
-
-        :param dt:          Discretization timestep.
-        :param maxVelocity: The maximum velocity for the controller gain lookup
-                            table.
-                            @throws std::domain_error if maxVelocity &lt;= 0.
-
-        2. __init__(self, Qelems: Tuple[float, float, float], Relems: Tuple[float, float], dt: wpimath.units.seconds, maxVelocity: wpimath.units.meters_per_second = 9.0) -> None
-
-        Constructs a linear time-varying unicycle controller.
-
-        See
+        With only dt, the default maximum desired error tolerances are
+        (0.0625 m, 0.125 m, 2 rad) and the default maximum desired control effort
+        is (1 m/s, 2 rad/s). See
         https://docs.wpilib.org/en/stable/docs/software/advanced-controls/state-space/state-space-intro.html#lqr-tuning
-        for how to select the tolerances.
+        for how to select tolerances.
 
-        :param Qelems:      The maximum desired error tolerance for each state.
-        :param Relems:      The maximum desired control effort for each input.
-        :param dt:          Discretization timestep.
-        :param maxVelocity: The maximum velocity for the controller gain lookup
-                            table.
-                            @throws std::domain_error if maxVelocity <= 0 m/s or >= 15 m/s.
+        :param q_elems: The maximum desired error tolerance for each state (x, y, heading).
+        :param r_elems: The maximum desired control effort for each input (v, omega).
+        :param dt: Discretization timestep in seconds.
         """
         super().__init__(*args, **kwargs)
 

@@ -10,7 +10,7 @@ from wpimath import input_modulus
 from commands2 import Command
 
 from .events import OneShotTriggerEvent, ScheduleCommandEvent, Event
-from .util import cubic_lerp, calculate_radius, float_lerp, FlippingUtil, translation2d_from_json, DriveFeedforwards
+from .util import angle_or_zero, cubic_lerp, calculate_radius, float_lerp, FlippingUtil, translation2d_from_json, DriveFeedforwards
 from .trajectory import PathPlannerTrajectory, PathPlannerTrajectoryState
 from .config import RobotConfig
 from wpilib import get_deploy_directory
@@ -974,7 +974,7 @@ class PathPlannerPath:
 
         :return: Initial heading
         """
-        return (self.get_point(1).position - self.get_point(0).position).angle()
+        return angle_or_zero(self.get_point(1).position - self.get_point(0).position)
 
     def get_ideal_trajectory(self, robot_config: RobotConfig) -> Union[PathPlannerTrajectory, None]:
         """
@@ -1202,7 +1202,7 @@ class PathPlannerPath:
             # Set the rotation target for point towards zones
             point_zone = self._point_zone_for_waypoint_pos(points[i].waypoint_relative_pos)
             if point_zone is not None:
-                angle_to_target = (point_zone.target_position - points[i].position).angle()
+                angle_to_target = angle_or_zero(point_zone.target_position - points[i].position)
                 rotation = angle_to_target + point_zone.rotation_offset
                 points[i].rotation_target = RotationTarget(points[i].waypoint_relative_pos, rotation)
 

@@ -5,7 +5,7 @@ from wpimath import ChassisVelocities, SwerveDrive4Kinematics, SwerveModuleVeloc
 from wpimath.units import rotations_to_radians
 from wpilib import RobotController
 from pathplannerlib.config import RobotConfig
-from pathplannerlib.util import DriveFeedforwards
+from pathplannerlib.util import DriveFeedforwards, angle_or_zero
 from pathplannerlib.path import PathConstraints
 import math
 from typing import Callable
@@ -266,8 +266,8 @@ class SwerveSetpointGenerator:
 
             # Calculate the torque this module will apply to the chassis
             if not self._epsilon_equals(0.0, module_force_vec.norm()):
-                angle_to_module = self._config.module_locations[m].angle()
-                theta = module_force_vec.angle() - angle_to_module
+                angle_to_module = angle_or_zero(self._config.module_locations[m])
+                theta = angle_or_zero(module_force_vec) - angle_to_module
                 chassis_torque += force_at_carpet * self._config.module_pivot_distance[m] * theta.sin()
 
         chassis_accel_vec = chassis_force_vec / self._config.mass_kg
@@ -325,7 +325,7 @@ class SwerveSetpointGenerator:
         force_y_ff = []
         for m in range(self._config.num_modules):
             wheel_force_dist = wheel_forces[m].norm()
-            applied_force = wheel_force_dist * (wheel_forces[m].angle() - ret_states[m].angle).cos() if wheel_force_dist > 1e-6 else 0.0
+            applied_force = wheel_force_dist * (angle_or_zero(wheel_forces[m]) - ret_states[m].angle).cos() if wheel_force_dist > 1e-6 else 0.0
             wheel_torque = applied_force * self._config.module_config.wheel_radius_meters
             torque_current = self._config.module_config.drive_motor.current(wheel_torque)
 
