@@ -40,6 +40,27 @@ dev = [
     "ty          >= 0.0.48",    # Type checking
     "coverage    >= 7.14.1",
 ]
+ignore = [
+    "E501", # line length is enforced by the formatter/line-length setting instead
+    "UP046"
+]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+
+[tool.ruff]
+line-length = 120
+target-version = "py314"
+extend-exclude = [
+    "dist",
+    "build",
+    ".venv",
+    ".venv-dev",
+    "*.egg-info",
+    "tests",
+    "example",
+]
 
 [project.urls]
 Homepage = "https://github.com/mjansen4857/pathplanner"

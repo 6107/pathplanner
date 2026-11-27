@@ -1,16 +1,18 @@
-from wpimath import Pose2d, Translation2d, Rotation2d
-from wpimath import ChassisVelocities
-from wpimath import PIDController, LTVUnicycleController
-from .trajectory import PathPlannerTrajectoryState
-from typing import Callable, Union
-from .config import PIDConstants
 import math
+from collections.abc import Callable
+
+from wpimath import ChassisVelocities, LTVUnicycleController, PIDController, Pose2d, Rotation2d, Translation2d
+
+from .config import PIDConstants
+from .trajectory import PathPlannerTrajectoryState
 
 
 class PathFollowingController:
     """Interface for controllers that turn trajectory states into robot-relative velocities."""
-    def calculate_robot_relative_speeds(self, current_pose: Pose2d,
-                                     target_state: PathPlannerTrajectoryState) -> ChassisVelocities:
+
+    def calculate_robot_relative_speeds(
+        self, current_pose: Pose2d, target_state: PathPlannerTrajectoryState
+    ) -> ChassisVelocities:
         """
         Calculates the next output of the path following controller
 
@@ -48,6 +50,7 @@ class PathFollowingController:
 
 class PPHolonomicDriveController(PathFollowingController):
     """Holonomic path following controller using PID for x, y and rotation."""
+
     _x_controller: PIDController
     _y_controller: PIDController
     _rotation_controller: PIDController
@@ -55,10 +58,10 @@ class PPHolonomicDriveController(PathFollowingController):
     _translation_error: Translation2d
     _is_enabled: bool = True
 
-    _rotation_target_override: Union[Callable[[], Union[Rotation2d, None]], None] = None
-    _x_feedback_override: Union[Callable[[], float], None] = None
-    _y_feedback_override: Union[Callable[[], float], None] = None
-    _rotation_feedback_override: Union[Callable[[], float], None] = None
+    _rotation_target_override: Callable[[], Rotation2d | None] | None = None
+    _x_feedback_override: Callable[[], float] | None = None
+    _y_feedback_override: Callable[[], float] | None = None
+    _rotation_feedback_override: Callable[[], float] | None = None
 
     def __init__(self, translation_constants: PIDConstants, rotation_constants: PIDConstants, period: float = 0.02):
         """
@@ -68,17 +71,20 @@ class PPHolonomicDriveController(PathFollowingController):
         :param rotation_constants: PID constants for the rotation controller
         :param period: Period of the control loop in seconds
         """
-        self._x_controller = PIDController(translation_constants.kp, translation_constants.ki, translation_constants.kd,
-                                          period)
+        self._x_controller = PIDController(
+            translation_constants.kp, translation_constants.ki, translation_constants.kd, period
+        )
         self._x_controller.set_integrator_range(-translation_constants.i_zone, translation_constants.i_zone)
 
-        self._y_controller = PIDController(translation_constants.kp, translation_constants.ki, translation_constants.kd,
-                                          period)
+        self._y_controller = PIDController(
+            translation_constants.kp, translation_constants.ki, translation_constants.kd, period
+        )
         self._y_controller.set_integrator_range(-translation_constants.i_zone, translation_constants.i_zone)
 
         # Temp rate limit of 0, will be changed in calculate
-        self._rotation_controller = PIDController(rotation_constants.kp, rotation_constants.ki, rotation_constants.kd,
-                                                 period)
+        self._rotation_controller = PIDController(
+            rotation_constants.kp, rotation_constants.ki, rotation_constants.kd, period
+        )
         self._rotation_controller.set_integrator_range(-rotation_constants.i_zone, rotation_constants.i_zone)
         self._rotation_controller.enable_continuous_input(-math.pi, math.pi)
 
@@ -90,8 +96,9 @@ class PPHolonomicDriveController(PathFollowingController):
         """
         self._is_enabled = enabled
 
-    def calculate_robot_relative_speeds(self, current_pose: Pose2d,
-                                     target_state: PathPlannerTrajectoryState) -> ChassisVelocities:
+    def calculate_robot_relative_speeds(
+        self, current_pose: Pose2d, target_state: PathPlannerTrajectoryState
+    ) -> ChassisVelocities:
         """
         Calculates the next output of the path following controller
 
@@ -117,8 +124,7 @@ class PPHolonomicDriveController(PathFollowingController):
                 target_rotation = rot
 
         rotation_feedback = self._rotation_controller.calculate(
-            current_pose.rotation().radians(),
-            target_rotation.radians()
+            current_pose.rotation().radians(), target_rotation.radians()
         )
         rotation_ff = target_state.field_speeds.omega
 
@@ -129,7 +135,9 @@ class PPHolonomicDriveController(PathFollowingController):
         if PPHolonomicDriveController._rotation_feedback_override is not None:
             rotation_feedback = PPHolonomicDriveController._rotation_feedback_override()
 
-        return ChassisVelocities(x_ff + x_feedback, y_ff + y_feedback, rotation_ff + rotation_feedback).to_robot_relative(current_pose.rotation())
+        return ChassisVelocities(
+            x_ff + x_feedback, y_ff + y_feedback, rotation_ff + rotation_feedback
+        ).to_robot_relative(current_pose.rotation())
 
     def reset(self, current_pose: Pose2d, current_speeds: ChassisVelocities) -> None:
         """
@@ -159,7 +167,7 @@ class PPHolonomicDriveController(PathFollowingController):
         return True
 
     @staticmethod
-    def set_rotation_target_override(rotation_target_override: Union[Callable[[], Union[Rotation2d, None]], None]) -> None:
+    def set_rotation_target_override(rotation_target_override: Callable[[], Rotation2d | None] | None) -> None:
         """
         Set a supplier that will be used to override the rotation target when path following.
 
@@ -202,7 +210,9 @@ class PPHolonomicDriveController(PathFollowingController):
         PPHolonomicDriveController._y_feedback_override = None
 
     @staticmethod
-    def override_xy_feedback(x_feedback_override: Callable[[], float], y_feedback_override: Callable[[], float]) -> None:
+    def override_xy_feedback(
+        x_feedback_override: Callable[[], float], y_feedback_override: Callable[[], float]
+    ) -> None:
         """
         Begin overriding the X and Y axis feedback.
 
@@ -248,6 +258,7 @@ class PPHolonomicDriveController(PathFollowingController):
 
 class PPLTVController(PathFollowingController, LTVUnicycleController):
     """Differential-drive path following controller based on wpimath.LTVUnicycleController."""
+
     _last_error: float = 0.0
 
     def __init__(self, *args, **kwargs):
@@ -267,8 +278,9 @@ class PPLTVController(PathFollowingController, LTVUnicycleController):
         """
         super().__init__(*args, **kwargs)
 
-    def calculate_robot_relative_speeds(self, current_pose: Pose2d,
-                                     target_state: PathPlannerTrajectoryState) -> ChassisVelocities:
+    def calculate_robot_relative_speeds(
+        self, current_pose: Pose2d, target_state: PathPlannerTrajectoryState
+    ) -> ChassisVelocities:
         """
         Calculates the next output of the path following controller
 
@@ -278,8 +290,9 @@ class PPLTVController(PathFollowingController, LTVUnicycleController):
         """
         self._last_error = current_pose.translation().distance(target_state.pose.translation())
 
-        return self.calculate(current_pose, target_state.pose, target_state.linear_velocity,
-                              target_state.field_speeds.omega)
+        return self.calculate(
+            current_pose, target_state.pose, target_state.linear_velocity, target_state.field_speeds.omega
+        )
 
     def reset(self, current_pose: Pose2d, current_speeds: ChassisVelocities) -> None:
         """

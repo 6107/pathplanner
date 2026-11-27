@@ -1,18 +1,25 @@
-from ntcore import DoubleArrayPublisher, DoublePublisher, NetworkTableInstance, StructPublisher, StructArrayPublisher
+from ntcore import DoubleArrayPublisher, NetworkTableInstance, StructArrayPublisher, StructPublisher
 from wpimath import Pose2d
+
 from .path import PathPlannerPath
 
 
 class PPLibTelemetry:
     """Publishes PathPlannerLib telemetry to NetworkTables."""
+
     _comp_mode: bool = False
-    _vel_pub: DoubleArrayPublisher = NetworkTableInstance.get_default().get_double_array_topic('/PathPlanner/vel').publish()
-    _pose_pub: StructPublisher = NetworkTableInstance.get_default().get_struct_topic(
-        '/PathPlanner/currentPose', Pose2d).publish()
-    _path_pub: StructArrayPublisher = NetworkTableInstance.get_default().get_struct_array_topic(
-        '/PathPlanner/activePath', Pose2d).publish()
-    _target_pose_pub: StructPublisher = NetworkTableInstance.get_default().get_struct_topic(
-        '/PathPlanner/targetPose', Pose2d).publish()
+    _vel_pub: DoubleArrayPublisher = (
+        NetworkTableInstance.get_default().get_double_array_topic("/PathPlanner/vel").publish()
+    )
+    _pose_pub: StructPublisher = (
+        NetworkTableInstance.get_default().get_struct_topic("/PathPlanner/currentPose", Pose2d).publish()
+    )
+    _path_pub: StructArrayPublisher = (
+        NetworkTableInstance.get_default().get_struct_array_topic("/PathPlanner/activePath", Pose2d).publish()
+    )
+    _target_pose_pub: StructPublisher = (
+        NetworkTableInstance.get_default().get_struct_topic("/PathPlanner/targetPose", Pose2d).publish()
+    )
 
     @staticmethod
     def enable_competition_mode() -> None:
@@ -20,7 +27,9 @@ class PPLibTelemetry:
         PPLibTelemetry._comp_mode = True
 
     @staticmethod
-    def set_velocities(actual_vel: float, commanded_vel: float, actual_ang_vel: float, commanded_ang_vel: float) -> None:
+    def set_velocities(
+        actual_vel: float, commanded_vel: float, actual_ang_vel: float, commanded_ang_vel: float
+    ) -> None:
         """
         Publish actual and commanded velocities.
 

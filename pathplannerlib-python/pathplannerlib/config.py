@@ -1,14 +1,22 @@
-from dataclasses import dataclass
-from typing import Union, List
-from wpimath import Translation2d, Rotation2d
-from wpimath import DifferentialDriveKinematics, SwerveDrive4Kinematics, SwerveModuleVelocity, ChassisVelocities, DifferentialDriveWheelVelocities
-from wpimath import DCMotor
-from .util import angle_or_zero
-import os
 import json
-from wpilib import get_deploy_directory
+import os
+from dataclasses import dataclass
+
 import numpy as np
 from numpy.typing import NDArray
+from wpilib import get_deploy_directory
+from wpimath import (
+    ChassisVelocities,
+    DCMotor,
+    DifferentialDriveKinematics,
+    DifferentialDriveWheelVelocities,
+    Rotation2d,
+    SwerveDrive4Kinematics,
+    SwerveModuleVelocity,
+    Translation2d,
+)
+
+from .util import angle_or_zero
 
 
 @dataclass
@@ -22,6 +30,7 @@ class PIDConstants:
         kd (float): D
         i_zone (float): Integral range
     """
+
     kp: float = 0.0
     ki: float = 0.0
     kd: float = 0.0
@@ -30,6 +39,7 @@ class PIDConstants:
 
 class ModuleConfig:
     """Configuration of a single swerve/differential drive module."""
+
     wheel_radius_meters: float
     max_drive_velocity_mps: float
     wheel_cof: float
@@ -39,8 +49,15 @@ class ModuleConfig:
     max_drive_velocity_rad_per_sec: float
     torque_loss: float
 
-    def __init__(self, wheel_radius_meters: float, max_drive_velocity_mps: float, wheel_cof: float,
-                 drive_motor: DCMotor, drive_current_limit: float, num_motors: int):
+    def __init__(
+        self,
+        wheel_radius_meters: float,
+        max_drive_velocity_mps: float,
+        wheel_cof: float,
+        drive_motor: DCMotor,
+        drive_current_limit: float,
+        num_motors: int,
+    ):
         """
         Configuration of a robot drive module. This can either be a swerve module,
         or one side of a differential drive train.
@@ -65,24 +82,31 @@ class ModuleConfig:
 
 class RobotConfig:
     """Physical configuration of the robot used for trajectory generation."""
+
     mass_kg: float
     MOI: float
     module_config: ModuleConfig
 
-    module_locations: List[Translation2d]
+    module_locations: list[Translation2d]
     is_holonomic: bool
 
     num_modules: int
-    module_pivot_distance: List[float]
+    module_pivot_distance: list[float]
     wheel_friction_force: float
     max_torque_friction: float
 
-    _swerve_kinematics: Union[SwerveDrive4Kinematics, None]
-    _diff_kinematics: Union[DifferentialDriveKinematics, None]
+    _swerve_kinematics: SwerveDrive4Kinematics | None
+    _diff_kinematics: DifferentialDriveKinematics | None
     _force_kinematics: NDArray
 
-    def __init__(self, mass_kg: float, MOI: float, module_config: ModuleConfig, module_offsets: List[Translation2d] = None,
-                 trackwidth_meters: float = None):
+    def __init__(
+        self,
+        mass_kg: float,
+        MOI: float,
+        module_config: ModuleConfig,
+        module_offsets: list[Translation2d] = None,
+        trackwidth_meters: float = None,
+    ):
         """
         Create a robot config object. Either module_offsets(for swerve robots) or trackwidth_meters(for diff drive robots) must be given.
 
@@ -116,7 +140,8 @@ class RobotConfig:
             self.is_holonomic = True
         else:
             raise ValueError(
-                'Either moduleOffsets(for swerve robots) or trackwidthMeters(for diff drive robots) must be given')
+                "Either moduleOffsets(for swerve robots) or trackwidthMeters(for diff drive robots) must be given"
+            )
 
         self.num_modules = len(self.module_locations)
         self.module_pivot_distance = [t.norm() for t in self.module_locations]
@@ -125,11 +150,13 @@ class RobotConfig:
 
         self._force_kinematics = np.zeros((self.num_modules * 2, 3))
         for i in range(self.num_modules):
-            mod_pos_reciprocal = Translation2d(1.0 / self.module_locations[i].norm(), angle_or_zero(self.module_locations[i]))
+            mod_pos_reciprocal = Translation2d(
+                1.0 / self.module_locations[i].norm(), angle_or_zero(self.module_locations[i])
+            )
             self._force_kinematics[i * 2] = [1.0, 0.0, -mod_pos_reciprocal.y]
             self._force_kinematics[i * 2 + 1] = [0.0, 1.0, mod_pos_reciprocal.x]
 
-    def to_swerve_module_velocities(self, speeds: ChassisVelocities) -> List[SwerveModuleVelocity]:
+    def to_swerve_module_velocities(self, speeds: ChassisVelocities) -> list[SwerveModuleVelocity]:
         """
         Convert robot-relative chassis speeds to a list of swerve module states. This will use
         differential kinematics for diff drive robots, then convert the wheel speeds to module states.
@@ -143,10 +170,10 @@ class RobotConfig:
             wheel_speeds = self._diff_kinematics.to_wheel_velocities(speeds)
             return [
                 SwerveModuleVelocity(wheel_speeds.left, Rotation2d()),
-                SwerveModuleVelocity(wheel_speeds.right, Rotation2d())
+                SwerveModuleVelocity(wheel_speeds.right, Rotation2d()),
             ]
 
-    def to_chassis_velocities(self, states: List[SwerveModuleVelocity]) -> ChassisVelocities:
+    def to_chassis_velocities(self, states: list[SwerveModuleVelocity]) -> ChassisVelocities:
         """
         Convert a list of swerve module states to robot-relative chassis speeds. This will use
         differential kinematics for diff drive robots.
@@ -160,7 +187,7 @@ class RobotConfig:
             wheel_speeds = DifferentialDriveWheelVelocities(states[0].velocity, states[1].velocity)
             return self._diff_kinematics.to_chassis_velocities(wheel_speeds)
 
-    def chassis_forces_to_wheel_force_vectors(self, chassis_forces: ChassisVelocities) -> List[Translation2d]:
+    def chassis_forces_to_wheel_force_vectors(self, chassis_forces: ChassisVelocities) -> list[Translation2d]:
         """
         Convert chassis forces (passed as ChassisVelocities) to individual wheel force vectors
 
@@ -183,68 +210,63 @@ class RobotConfig:
         return force_vectors
 
     @staticmethod
-    def from_gui_settings() -> 'RobotConfig':
+    def from_gui_settings() -> RobotConfig:
         """
         Load the robot config from the shared settings file created by the GUI
 
         :return: RobotConfig matching the robot settings in the GUI
         """
-        file_path = os.path.join(get_deploy_directory(), 'pathplanner', 'settings.json')
+        file_path = os.path.join(get_deploy_directory(), "pathplanner", "settings.json")
 
-        with open(file_path, 'r') as f:
+        with open(file_path, "r") as f:
             settings_json = json.loads(f.read())
 
-            is_holonomic = bool(settings_json['holonomicMode'])
-            mass_kg = float(settings_json['robotMass'])
-            MOI = float(settings_json['robotMOI'])
-            wheel_radius = float(settings_json['driveWheelRadius'])
-            gearing = float(settings_json['driveGearing'])
-            max_drive_speed = float(settings_json['maxDriveSpeed'])
-            wheel_cof = float(settings_json['wheelCOF'])
-            drive_motor = str(settings_json['driveMotorType'])
-            drive_current_limit = float(settings_json['driveCurrentLimit'])
+            is_holonomic = bool(settings_json["holonomicMode"])
+            mass_kg = float(settings_json["robotMass"])
+            MOI = float(settings_json["robotMOI"])
+            wheel_radius = float(settings_json["driveWheelRadius"])
+            gearing = float(settings_json["driveGearing"])
+            max_drive_speed = float(settings_json["maxDriveSpeed"])
+            wheel_cof = float(settings_json["wheelCOF"])
+            drive_motor = str(settings_json["driveMotorType"])
+            drive_current_limit = float(settings_json["driveCurrentLimit"])
 
             num_motors = 1 if is_holonomic else 2
             gearbox = None
-            if drive_motor == 'krakenX60':
+            if drive_motor == "krakenX60":
                 gearbox = DCMotor.kraken_x60(num_motors)
-            elif drive_motor == 'krakenX60FOC':
+            elif drive_motor == "krakenX60FOC":
                 gearbox = DCMotor.kraken_x60_foc(num_motors)
-            elif drive_motor == 'falcon500':
+            elif drive_motor == "falcon500":
                 gearbox = DCMotor.falcon500(num_motors)
-            elif drive_motor == 'falcon500FOC':
+            elif drive_motor == "falcon500FOC":
                 gearbox = DCMotor.falcon500_foc(num_motors)
-            elif drive_motor == 'vortex':
+            elif drive_motor == "vortex":
                 gearbox = DCMotor.neo_vortex(num_motors)
-            elif drive_motor == 'NEO':
+            elif drive_motor == "NEO":
                 gearbox = DCMotor.neo(num_motors)
-            elif drive_motor == 'CIM':
+            elif drive_motor == "CIM":
                 gearbox = DCMotor.cim(num_motors)
-            elif drive_motor == 'miniCIM':
+            elif drive_motor == "miniCIM":
                 gearbox = DCMotor.mini_cim(num_motors)
             else:
-                raise ValueError(f'Unknown motor type: {drive_motor}')
+                raise ValueError(f"Unknown motor type: {drive_motor}")
             gearbox = gearbox.with_reduction(gearing)
 
             module_config = ModuleConfig(
-                wheel_radius,
-                max_drive_speed,
-                wheel_cof,
-                gearbox,
-                drive_current_limit,
-                num_motors
+                wheel_radius, max_drive_speed, wheel_cof, gearbox, drive_current_limit, num_motors
             )
 
             if is_holonomic:
                 module_offsets = [
-                    Translation2d(float(settings_json['flModuleX']), float(settings_json['flModuleY'])),
-                    Translation2d(float(settings_json['frModuleX']), float(settings_json['frModuleY'])),
-                    Translation2d(float(settings_json['blModuleX']), float(settings_json['blModuleY'])),
-                    Translation2d(float(settings_json['brModuleX']), float(settings_json['brModuleY']))
+                    Translation2d(float(settings_json["flModuleX"]), float(settings_json["flModuleY"])),
+                    Translation2d(float(settings_json["frModuleX"]), float(settings_json["frModuleY"])),
+                    Translation2d(float(settings_json["blModuleX"]), float(settings_json["blModuleY"])),
+                    Translation2d(float(settings_json["brModuleX"]), float(settings_json["brModuleY"])),
                 ]
 
                 return RobotConfig(mass_kg, MOI, module_config, module_offsets=module_offsets)
             else:
-                trackwidth = float(settings_json['robotTrackwidth'])
+                trackwidth = float(settings_json["robotTrackwidth"])
 
                 return RobotConfig(mass_kg, MOI, module_config, trackwidth_meters=trackwidth)

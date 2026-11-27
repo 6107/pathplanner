@@ -1,12 +1,14 @@
 from __future__ import annotations
-from .path import PathPlannerPath, PathConstraints, GoalEndState
+
 from wpimath import Translation2d
-from typing import List, Tuple
+
+from .path import GoalEndState, PathConstraints, PathPlannerPath
 from .pathfinders import LocalADStar, Pathfinder
 
 
 class Pathfinding:
     """Static interface for pathfinding to poses and paths."""
+
     _pathfinder: Pathfinder = None
 
     @staticmethod
@@ -65,8 +67,7 @@ class Pathfinding:
         Pathfinding._pathfinder.set_goal_position(goal_position)
 
     @staticmethod
-    def set_dynamic_obstacles(obs: List[Tuple[Translation2d, Translation2d]],
-                            current_robot_pos: Translation2d) -> None:
+    def set_dynamic_obstacles(obs: list[tuple[Translation2d, Translation2d]], current_robot_pos: Translation2d) -> None:
         """
         Set the dynamic obstacles that should be avoided while pathfinding.
 

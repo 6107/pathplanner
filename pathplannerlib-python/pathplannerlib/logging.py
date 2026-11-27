@@ -1,13 +1,16 @@
-from typing import Callable, List, Union
+from collections.abc import Callable
+
 from wpimath import Pose2d
+
 from .path import PathPlannerPath
 
 
 class PathPlannerLogging:
     """Callbacks for logging the current pose, target pose and active path."""
+
     _log_current_pose: Callable[[Pose2d], None] = None
     _log_target_pose: Callable[[Pose2d], None] = None
-    _log_active_path: Callable[[List[Pose2d]], None] = None
+    _log_active_path: Callable[[list[Pose2d]], None] = None
 
     @staticmethod
     def set_log_current_pose_callback(log_current_pose: Callable[[Pose2d], None]) -> None:
@@ -28,7 +31,7 @@ class PathPlannerLogging:
         PathPlannerLogging._log_target_pose = log_target_pose
 
     @staticmethod
-    def set_log_active_path_callback(log_active_path: Callable[[List[Pose2d]], None]) -> None:
+    def set_log_active_path_callback(log_active_path: Callable[[list[Pose2d]], None]) -> None:
         """
         Set the logging callback for the active path
 
@@ -57,7 +60,7 @@ class PathPlannerLogging:
             PathPlannerLogging._log_target_pose(pose)
 
     @staticmethod
-    def log_active_path(path: Union[PathPlannerPath, None]) -> None:
+    def log_active_path(path: PathPlannerPath | None) -> None:
         """
         Log the active path. This is used internally.
 

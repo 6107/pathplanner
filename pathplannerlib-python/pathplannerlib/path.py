@@ -1,22 +1,28 @@
 from __future__ import annotations
 
-import math
-from dataclasses import dataclass, field
-from typing import Final, List, Union
-from wpimath import Rotation2d, Translation2d, Pose2d
-from wpimath import ChassisVelocities
-import wpimath.units as units
-from wpimath import input_modulus
-from commands2 import Command
-
-from .events import OneShotTriggerEvent, ScheduleCommandEvent, Event
-from .util import angle_or_zero, cubic_lerp, calculate_radius, float_lerp, FlippingUtil, translation2d_from_json, DriveFeedforwards
-from .trajectory import PathPlannerTrajectory, PathPlannerTrajectoryState
-from .config import RobotConfig
-from wpilib import get_deploy_directory
-import hal
-import os
 import json
+import math
+import os
+from dataclasses import dataclass, field
+from typing import Final
+
+import hal
+from commands2 import Command
+from wpilib import get_deploy_directory
+from wpimath import ChassisVelocities, Pose2d, Rotation2d, Translation2d, input_modulus, units
+
+from .config import RobotConfig
+from .events import Event, OneShotTriggerEvent, ScheduleCommandEvent
+from .trajectory import PathPlannerTrajectory, PathPlannerTrajectoryState
+from .util import (
+    DriveFeedforwards,
+    FlippingUtil,
+    angle_or_zero,
+    calculate_radius,
+    cubic_lerp,
+    float_lerp,
+    translation2d_from_json,
+)
 
 target_increment: Final[float] = 0.05
 target_spacing: Final[float] = 0.2
@@ -36,6 +42,7 @@ class PathConstraints:
         nominal_voltage (float): Nominal battery voltage (Volts)
         unlimited (bool): Should the constraints be unlimited
     """
+
     max_velocity_mps: float
     max_acceleration_mps_sq: float
     max_angular_velocity_rps: float
@@ -50,12 +57,12 @@ class PathConstraints:
 
         :param json_dict: The JSON data
         """
-        max_vel = float(json_dict['maxVelocity'])
-        max_accel = float(json_dict['maxAcceleration'])
-        max_angular_vel = float(json_dict['maxAngularVelocity'])
-        max_angular_accel = float(json_dict['maxAngularAcceleration'])
-        nominal_voltage = float(json_dict['nominalVoltage'])
-        unlimited = bool(json_dict['unlimited'])
+        max_vel = float(json_dict["maxVelocity"])
+        max_accel = float(json_dict["maxAcceleration"])
+        max_angular_vel = float(json_dict["maxAngularVelocity"])
+        max_angular_accel = float(json_dict["maxAngularAcceleration"])
+        nominal_voltage = float(json_dict["nominalVoltage"])
+        unlimited = bool(json_dict["unlimited"])
 
         return PathConstraints(
             max_vel,
@@ -63,7 +70,8 @@ class PathConstraints:
             units.degrees_to_radians(max_angular_vel),
             units.degrees_to_radians(max_angular_accel),
             nominal_voltage,
-            unlimited)
+            unlimited,
+        )
 
     @staticmethod
     def unlimited_constraints(nominal_voltage: float) -> PathConstraints:
@@ -73,24 +81,19 @@ class PathConstraints:
         :param nominal_voltage: Nominal battery voltage
         :return: Unlimited PathConstraints
         """
-        return PathConstraints(
-            float('inf'),
-            float('inf'),
-            float('inf'),
-            float('inf'),
-            nominal_voltage,
-            True
-        )
+        return PathConstraints(float("inf"), float("inf"), float("inf"), float("inf"), nominal_voltage, True)
 
     def __eq__(self, other):
         """Compare for equality with another object."""
-        return (isinstance(other, PathConstraints)
-                and other.max_velocity_mps == self.max_velocity_mps
-                and other.max_acceleration_mps_sq == self.max_acceleration_mps_sq
-                and other.max_angular_velocity_rps == self.max_angular_velocity_rps
-                and other.max_angular_acceleration_rps_sq == self.max_angular_acceleration_rps_sq
-                and other.nominal_voltage == self.nominal_voltage
-                and other.unlimited == self.unlimited)
+        return (
+            isinstance(other, PathConstraints)
+            and other.max_velocity_mps == self.max_velocity_mps
+            and other.max_acceleration_mps_sq == self.max_acceleration_mps_sq
+            and other.max_angular_velocity_rps == self.max_angular_velocity_rps
+            and other.max_angular_acceleration_rps_sq == self.max_angular_acceleration_rps_sq
+            and other.nominal_voltage == self.nominal_voltage
+            and other.unlimited == self.unlimited
+        )
 
 
 @dataclass(frozen=True)
@@ -102,6 +105,7 @@ class GoalEndState:
         velocity (float): The goal end velocity (M/S)
         rotation (Rotation2d): The goal rotation
     """
+
     velocity: float
     rotation: Rotation2d
 
@@ -112,16 +116,14 @@ class GoalEndState:
 
         :param json_dict: The JSON data
         """
-        vel = float(json_dict['velocity'])
-        deg = float(json_dict['rotation'])
+        vel = float(json_dict["velocity"])
+        deg = float(json_dict["rotation"])
 
         return GoalEndState(vel, Rotation2d.from_degrees(deg))
 
     def __eq__(self, other):
         """Compare for equality with another object."""
-        return (isinstance(other, GoalEndState)
-                and other.velocity == self.velocity
-                and other.rotation == self.rotation)
+        return isinstance(other, GoalEndState) and other.velocity == self.velocity and other.rotation == self.rotation
 
 
 @dataclass(frozen=True)
@@ -133,6 +135,7 @@ class IdealStartingState:
         velocity (float): The ideal starting velocity (M/S)
         rotation (Rotation2d): The ideal starting rotation
     """
+
     velocity: float
     rotation: Rotation2d
 
@@ -143,16 +146,18 @@ class IdealStartingState:
 
         :param json_dict: The JSON data
         """
-        vel = float(json_dict['velocity'])
-        deg = float(json_dict['rotation'])
+        vel = float(json_dict["velocity"])
+        deg = float(json_dict["rotation"])
 
         return IdealStartingState(vel, Rotation2d.from_degrees(deg))
 
     def __eq__(self, other):
         """Compare for equality with another object."""
-        return (isinstance(other, IdealStartingState)
-                and other.velocity == self.velocity
-                and other.rotation == self.rotation)
+        return (
+            isinstance(other, IdealStartingState)
+            and other.velocity == self.velocity
+            and other.rotation == self.rotation
+        )
 
 
 @dataclass(frozen=True)
@@ -165,6 +170,7 @@ class ConstraintsZone:
         max_waypoint_pos (float): End position of the zone
         constraints (PathConstraints): PathConstraints to apply within the zone
     """
+
     min_waypoint_pos: float
     max_waypoint_pos: float
     constraints: PathConstraints
@@ -176,18 +182,20 @@ class ConstraintsZone:
 
         :param json_dict: The JSON data
         """
-        min_pos = float(json_dict['minWaypointRelativePos'])
-        max_pos = float(json_dict['maxWaypointRelativePos'])
-        constraints = PathConstraints.from_json(json_dict['constraints'])
+        min_pos = float(json_dict["minWaypointRelativePos"])
+        max_pos = float(json_dict["maxWaypointRelativePos"])
+        constraints = PathConstraints.from_json(json_dict["constraints"])
 
         return ConstraintsZone(min_pos, max_pos, constraints)
 
     def __eq__(self, other):
         """Compare for equality with another object."""
-        return (isinstance(other, ConstraintsZone)
-                and other.min_waypoint_pos == self.min_waypoint_pos
-                and other.max_waypoint_pos == self.max_waypoint_pos
-                and other.constraints == self.constraints)
+        return (
+            isinstance(other, ConstraintsZone)
+            and other.min_waypoint_pos == self.min_waypoint_pos
+            and other.max_waypoint_pos == self.max_waypoint_pos
+            and other.constraints == self.constraints
+        )
 
 
 @dataclass(frozen=True)
@@ -199,6 +207,7 @@ class RotationTarget:
         waypoint_relative_position (float): Waypoint relative position of this target
         target (Rotation2d): Target rotation
     """
+
     waypoint_relative_position: float
     target: Rotation2d
 
@@ -209,16 +218,18 @@ class RotationTarget:
 
         :param json_dict: The JSON data
         """
-        pos = float(json_dict['waypointRelativePos'])
-        deg = float(json_dict['rotationDegrees'])
+        pos = float(json_dict["waypointRelativePos"])
+        deg = float(json_dict["rotationDegrees"])
 
         return RotationTarget(pos, Rotation2d.from_degrees(deg))
 
     def __eq__(self, other):
         """Compare for equality with another object."""
-        return (isinstance(other, RotationTarget)
-                and other.waypoint_relative_position == self.waypoint_relative_position
-                and other.target == self.target)
+        return (
+            isinstance(other, RotationTarget)
+            and other.waypoint_relative_position == self.waypoint_relative_position
+            and other.target == self.target
+        )
 
 
 @dataclass(frozen=True)
@@ -234,6 +245,7 @@ class PointTowardsZone:
         rotation_offset (Rotation2d): A rotation offset to add on top of the angle to the target position. For
             example, if you want the robot to point away from the target position, use a rotation offset of 180 degrees
     """
+
     name: str
     target_position: Translation2d
     min_waypoint_relative_pos: float
@@ -247,11 +259,11 @@ class PointTowardsZone:
 
         :param json_dict: The JSON data
         """
-        name = str(json_dict['name'])
-        target_pos = translation2d_from_json(json_dict['fieldPosition'])
-        min_pos = float(json_dict['minWaypointRelativePos'])
-        max_pos = float(json_dict['maxWaypointRelativePos'])
-        deg = float(json_dict['rotationOffset'])
+        name = str(json_dict["name"])
+        target_pos = translation2d_from_json(json_dict["fieldPosition"])
+        min_pos = float(json_dict["minWaypointRelativePos"])
+        max_pos = float(json_dict["maxWaypointRelativePos"])
+        deg = float(json_dict["rotationOffset"])
 
         return PointTowardsZone(name, target_pos, min_pos, max_pos, Rotation2d.from_degrees(deg))
 
@@ -261,9 +273,13 @@ class PointTowardsZone:
 
         :return: The flipped zone
         """
-        return PointTowardsZone(self.name, FlippingUtil.flip_field_position(self.target_position),
-                                self.min_waypoint_relative_pos,
-                                self.max_waypoint_relative_pos, self.rotation_offset)
+        return PointTowardsZone(
+            self.name,
+            FlippingUtil.flip_field_position(self.target_position),
+            self.min_waypoint_relative_pos,
+            self.max_waypoint_relative_pos,
+            self.rotation_offset,
+        )
 
 
 @dataclass(frozen=True)
@@ -278,10 +294,11 @@ class EventMarker:
             A value of -1.0 indicates that this event is not zoned.
         command (Command): The command that should be triggered at this marker. Can be None
     """
+
     trigger_name: str
     waypoint_relative_pos: float
     end_waypoint_relative_pos: float = -1.0
-    command: Union[Command, None] = None
+    command: Command | None = None
 
     @staticmethod
     def from_json(json_dict: dict) -> EventMarker:
@@ -290,25 +307,28 @@ class EventMarker:
 
         :param json_dict: The JSON data
         """
-        name = str(json_dict['name'])
-        pos = float(json_dict['waypointRelativePos'])
+        name = str(json_dict["name"])
+        pos = float(json_dict["waypointRelativePos"])
         end_pos = -1.0
-        if 'endWaypointRelativePos' in json_dict and json_dict['endWaypointRelativePos'] is not None:
-            end_pos = float(json_dict['endWaypointRelativePos'])
+        if "endWaypointRelativePos" in json_dict and json_dict["endWaypointRelativePos"] is not None:
+            end_pos = float(json_dict["endWaypointRelativePos"])
 
         command = None
-        if json_dict['command'] is not None:
+        if json_dict["command"] is not None:
             from .auto import CommandUtil
-            command = CommandUtil.command_from_json(json_dict['command'], False, False)
+
+            command = CommandUtil.command_from_json(json_dict["command"], False, False)
         return EventMarker(name, pos, end_pos, command)
 
     def __eq__(self, other):
         """Compare for equality with another object."""
-        return (isinstance(other, EventMarker)
-                and other.trigger_name == self.trigger_name
-                and other.waypoint_relative_pos == self.waypoint_relative_pos
-                and other.end_waypoint_relative_pos == self.end_waypoint_relative_pos
-                and other.command == self.command)
+        return (
+            isinstance(other, EventMarker)
+            and other.trigger_name == self.trigger_name
+            and other.waypoint_relative_pos == self.waypoint_relative_pos
+            and other.end_waypoint_relative_pos == self.end_waypoint_relative_pos
+            and other.command == self.command
+        )
 
 
 @dataclass
@@ -321,11 +341,12 @@ class PathPoint:
         rotation_target (RotationTarget): Rotation target at this point
         constraints (PathConstraints): The constraints at this point
     """
+
     position: Translation2d
-    rotation_target: Union[RotationTarget, None] = None
-    constraints: Union[PathConstraints, None] = None
+    rotation_target: RotationTarget | None = None
+    constraints: PathConstraints | None = None
     distance_along_path: float = 0.0
-    max_v: float = float('inf')
+    max_v: float = float("inf")
     waypoint_relative_pos: float = 0.0
 
     def flip(self) -> PathPoint:
@@ -338,28 +359,33 @@ class PathPoint:
         flipped.distance_along_path = self.distance_along_path
         flipped.max_v = self.max_v
         if self.rotation_target is not None:
-            flipped.rotation_target = RotationTarget(self.rotation_target.waypoint_relative_position,
-                                                    FlippingUtil.flip_field_rotation(self.rotation_target.target))
+            flipped.rotation_target = RotationTarget(
+                self.rotation_target.waypoint_relative_position,
+                FlippingUtil.flip_field_rotation(self.rotation_target.target),
+            )
         flipped.constraints = self.constraints
         flipped.waypoint_relative_pos = self.waypoint_relative_pos
         return flipped
 
     def __eq__(self, other):
         """Compare for equality with another object."""
-        return (isinstance(other, PathPoint)
-                and other.position == self.position
-                and other.holonomic_rotation == self.rotation_target
-                and other.constraints == self.constraints
-                and other.distance_along_path == self.distance_along_path
-                and other.max_v == self.max_v)
+        return (
+            isinstance(other, PathPoint)
+            and other.position == self.position
+            and other.holonomic_rotation == self.rotation_target
+            and other.constraints == self.constraints
+            and other.distance_along_path == self.distance_along_path
+            and other.max_v == self.max_v
+        )
 
 
 @dataclass(frozen=True)
 class Waypoint:
     """Bezier waypoint with previous/next control points and an anchor."""
-    prev_control: Union[Translation2d, None]
+
+    prev_control: Translation2d | None
     anchor: Translation2d
-    next_control: Union[Translation2d, None]
+    next_control: Translation2d | None
 
     def flip(self) -> Waypoint:
         """
@@ -367,14 +393,19 @@ class Waypoint:
 
         :return: The flipped waypoint
         """
-        flipped_prev_control = None if self.prev_control is None else FlippingUtil.flip_field_position(self.prev_control)
+        flipped_prev_control = (
+            None if self.prev_control is None else FlippingUtil.flip_field_position(self.prev_control)
+        )
         flipped_anchor = FlippingUtil.flip_field_position(self.anchor)
-        flipped_next_control = None if self.next_control is None else FlippingUtil.flip_field_position(self.next_control)
+        flipped_next_control = (
+            None if self.next_control is None else FlippingUtil.flip_field_position(self.next_control)
+        )
         return Waypoint(flipped_prev_control, flipped_anchor, flipped_next_control)
 
     @staticmethod
-    def auto_control_points(anchor: Translation2d, heading: Rotation2d, prev_anchor: Union[Translation2d, None],
-                          next_anchor: Union[Translation2d, None]) -> Waypoint:
+    def auto_control_points(
+        anchor: Translation2d, heading: Rotation2d, prev_anchor: Translation2d | None, next_anchor: Translation2d | None
+    ) -> Waypoint:
         """
         Create a waypoint with auto calculated control points based on the positions of adjacent waypoints.
         This is used internally, and you probably shouldn't use this.
@@ -405,29 +436,32 @@ class Waypoint:
         :param waypoint_json: JSON object representing a waypoint
         :return: The waypoint created from JSON
         """
-        anchor = translation2d_from_json(waypoint_json['anchor'])
-        prev_control = None if waypoint_json['prevControl'] is None else translation2d_from_json(
-            waypoint_json['prevControl'])
-        next_control = None if waypoint_json['nextControl'] is None else translation2d_from_json(
-            waypoint_json['nextControl'])
+        anchor = translation2d_from_json(waypoint_json["anchor"])
+        prev_control = (
+            None if waypoint_json["prevControl"] is None else translation2d_from_json(waypoint_json["prevControl"])
+        )
+        next_control = (
+            None if waypoint_json["nextControl"] is None else translation2d_from_json(waypoint_json["nextControl"])
+        )
         return Waypoint(prev_control, anchor, next_control)
 
 
 class PathPlannerPath:
     """A PathPlanner path defined by waypoints, constraints, events and goal states."""
-    _waypoints: List[Waypoint]
-    _rotation_targets: List[RotationTarget]
-    _point_towards_zones: List[PointTowardsZone]
-    _constraint_zones: List[ConstraintsZone]
-    _event_markers: List[EventMarker]
+
+    _waypoints: list[Waypoint]
+    _rotation_targets: list[RotationTarget]
+    _point_towards_zones: list[PointTowardsZone]
+    _constraint_zones: list[ConstraintsZone]
+    _event_markers: list[EventMarker]
     _global_constraints: PathConstraints
     _goal_end_state: GoalEndState
-    _ideal_starting_state: Union[IdealStartingState, None]
-    _all_points: List[PathPoint]
+    _ideal_starting_state: IdealStartingState | None
+    _all_points: list[PathPoint]
     _reversed: bool
 
     _is_choreo_path: bool = False
-    _ideal_trajectory: Union[PathPlannerTrajectory, None] = None
+    _ideal_trajectory: PathPlannerTrajectory | None = None
 
     _instances: int = 0
 
@@ -435,13 +469,20 @@ class PathPlannerPath:
     _choreo_path_cache: dict[str, PathPlannerPath] = {}
 
     prevent_flipping: bool = False
-    name: str = ''
+    name: str = ""
 
-    def __init__(self, waypoints: List[Waypoint], constraints: PathConstraints,
-                 ideal_starting_state: Union[IdealStartingState, None], goal_end_state: GoalEndState,
-                 holonomic_rotations: List[RotationTarget] = None, point_towards_zones: List[PointTowardsZone] = None,
-                 constraint_zones: List[ConstraintsZone] = None, event_markers: List[EventMarker] = None,
-                 is_reversed: bool = False):
+    def __init__(
+        self,
+        waypoints: list[Waypoint],
+        constraints: PathConstraints,
+        ideal_starting_state: IdealStartingState | None,
+        goal_end_state: GoalEndState,
+        holonomic_rotations: list[RotationTarget] = None,
+        point_towards_zones: list[PointTowardsZone] = None,
+        constraint_zones: list[ConstraintsZone] = None,
+        event_markers: list[EventMarker] = None,
+        is_reversed: bool = False,
+    ):
         """
         Create a new path planner path
 
@@ -486,8 +527,9 @@ class PathPlannerPath:
         hal.report_usage("PathPlanner/PathPlannerPath", PathPlannerPath._instances, "")
 
     @staticmethod
-    def from_path_points(path_points: List[PathPoint], constraints: PathConstraints,
-                       goal_end_state: GoalEndState) -> PathPlannerPath:
+    def from_path_points(
+        path_points: list[PathPoint], constraints: PathConstraints, goal_end_state: GoalEndState
+    ) -> PathPlannerPath:
         """
         Create a path with pre-generated points. This should already be a smooth path.
 
@@ -513,18 +555,22 @@ class PathPlannerPath:
         if path_name in PathPlannerPath._path_cache:
             return PathPlannerPath._path_cache[path_name]
 
-        file_path = os.path.join(get_deploy_directory(), 'pathplanner', 'paths', path_name + '.path')
+        file_path = os.path.join(get_deploy_directory(), "pathplanner", "paths", path_name + ".path")
 
-        with open(file_path, 'r') as f:
+        with open(file_path, "r") as f:
             path_json = json.loads(f.read())
 
-            version = str(path_json['version'])
-            versions = version.split('.')
+            version = str(path_json["version"])
+            versions = version.split(".")
 
-            if versions[0] != '2025':
-                raise RuntimeError("Incompatible file version for '" + path_name
-                                   + ".path'. Actual: '" + version
-                                   + "' Expected: '2025.X'")
+            if versions[0] != "2025":
+                raise RuntimeError(
+                    "Incompatible file version for '"
+                    + path_name
+                    + ".path'. Actual: '"
+                    + version
+                    + "' Expected: '2025.X'"
+                )
 
             path = PathPlannerPath._from_json(path_json)
             PathPlannerPath._path_cache[path_name] = path
@@ -540,7 +586,7 @@ class PathPlannerPath:
         :return: PathPlannerPath created from the given Choreo trajectory file
         """
         if split_index is not None:
-            cache_name = trajectory_name + '.' + str(split_index)
+            cache_name = trajectory_name + "." + str(split_index)
 
             if cache_name in PathPlannerPath._choreo_path_cache:
                 return PathPlannerPath._choreo_path_cache[cache_name]
@@ -553,10 +599,10 @@ class PathPlannerPath:
         if trajectory_name in PathPlannerPath._choreo_path_cache:
             return PathPlannerPath._choreo_path_cache[trajectory_name]
 
-        dot_idx = trajectory_name.rfind('.')
+        dot_idx = trajectory_name.rfind(".")
         split_idx = -1
         if dot_idx != -1:
-            split_str = trajectory_name[dot_idx + 1:]
+            split_str = trajectory_name[dot_idx + 1 :]
             split_idx = int(split_str) if split_str.isdecimal() else -1
 
         if split_idx != -1:
@@ -571,40 +617,44 @@ class PathPlannerPath:
     @staticmethod
     def _load_choreo_trajectory_into_cache(trajectory_name: str) -> None:
         """Internal: load choreo trajectory into cache."""
-        file_path = os.path.join(get_deploy_directory(), 'choreo', trajectory_name + '.traj')
+        file_path = os.path.join(get_deploy_directory(), "choreo", trajectory_name + ".traj")
 
-        with open(file_path, 'r') as f:
+        with open(file_path, "r") as f:
             f_json = json.loads(f.read())
 
             version = 0
 
             try:
-                version = int(f_json['version'])
+                version = int(f_json["version"])
             except ValueError:
                 # Assume version 0
                 pass
 
             if version > 3:
-                raise RuntimeError("Incompatible file version for '" + trajectory_name
-                                   + ".traj'. Actual: '" + str(version)
-                                   + "' Expected: <= 3")
+                raise RuntimeError(
+                    "Incompatible file version for '"
+                    + trajectory_name
+                    + ".traj'. Actual: '"
+                    + str(version)
+                    + "' Expected: <= 3"
+                )
 
-            traj_json = f_json['trajectory']
+            traj_json = f_json["trajectory"]
 
             full_traj_states = []
-            for s in traj_json['samples']:
+            for s in traj_json["samples"]:
                 state = PathPlannerTrajectoryState()
 
-                time = float(s['t'])
-                x_pos = float(s['x'])
-                y_pos = float(s['y'])
-                rotation_rad = float(s['heading'])
-                x_vel = float(s['vx'])
-                y_vel = float(s['vy'])
-                angular_vel_rps = float(s['omega'])
+                time = float(s["t"])
+                x_pos = float(s["x"])
+                y_pos = float(s["y"])
+                rotation_rad = float(s["heading"])
+                x_vel = float(s["vx"])
+                y_vel = float(s["vy"])
+                angular_vel_rps = float(s["omega"])
 
-                fx = s['fx']
-                fy = s['fy']
+                fx = s["fx"]
+                fy = s["fy"]
                 forces_x = []
                 forces_y = []
                 for i in range(len(fx)):
@@ -627,57 +677,58 @@ class PathPlannerPath:
                 # All other feedforwards besides X and Y components will be zeros because they cannot be
                 # calculated without RobotConfig
                 state.feedforwards = DriveFeedforwards(
-                    [0.0] * len(forces_x),
-                    [0.0] * len(forces_x),
-                    [0.0] * len(forces_x),
-                    forces_x,
-                    forces_y
+                    [0.0] * len(forces_x), [0.0] * len(forces_x), [0.0] * len(forces_x), forces_x, forces_y
                 )
 
                 full_traj_states.append(state)
 
-            full_events: List[Event] = []
-            if 'events' in f_json:
-                for marker_json in f_json['events']:
-                    name = str(marker_json['name'])
+            full_events: list[Event] = []
+            if "events" in f_json:
+                for marker_json in f_json["events"]:
+                    name = str(marker_json["name"])
 
-                    from_json = marker_json['from']
-                    from_offset_json = from_json['offset']
-                    from_target_timestamp = float(from_json['targetTimestamp'])
-                    from_offset = float(from_offset_json['val'])
+                    from_json = marker_json["from"]
+                    from_offset_json = from_json["offset"]
+                    from_target_timestamp = float(from_json["targetTimestamp"])
+                    from_offset = float(from_offset_json["val"])
                     from_timestamp = from_target_timestamp + from_offset
 
                     full_events.append(OneShotTriggerEvent(from_timestamp, name))
 
-                    if marker_json['event'] is not None:
+                    if marker_json["event"] is not None:
                         from .auto import CommandUtil
-                        event_command = CommandUtil.command_from_json(marker_json['event'], True, False)
+
+                        event_command = CommandUtil.command_from_json(marker_json["event"], True, False)
                         full_events.append(ScheduleCommandEvent(from_timestamp, event_command))
             full_events.sort(key=lambda e: e.get_timestamp())
 
             # Add the full path to the cache
-            full_path = PathPlannerPath([], PathConstraints.unlimited_constraints(12.0), None,
-                                       GoalEndState(full_traj_states[-1].linear_velocity,
-                                                    full_traj_states[-1].pose.rotation()))
+            full_path = PathPlannerPath(
+                [],
+                PathConstraints.unlimited_constraints(12.0),
+                None,
+                GoalEndState(full_traj_states[-1].linear_velocity, full_traj_states[-1].pose.rotation()),
+            )
             full_path._ideal_starting_state = IdealStartingState(
                 math.hypot(full_traj_states[0].field_speeds.vx, full_traj_states[0].field_speeds.vy),
-                full_traj_states[0].pose.rotation()
+                full_traj_states[0].pose.rotation(),
             )
             full_path_points = [PathPoint(state.pose.translation()) for state in full_traj_states]
             full_path._all_points = full_path_points
             full_path._is_choreo_path = True
-            full_path._ideal_trajectory = PathPlannerTrajectory(None, None, None, None, states=full_traj_states,
-                                                              events=full_events)
+            full_path._ideal_trajectory = PathPlannerTrajectory(
+                None, None, None, None, states=full_traj_states, events=full_events
+            )
             full_path.name = trajectory_name
             PathPlannerPath._choreo_path_cache[trajectory_name] = full_path
 
-            splits_json = traj_json['splits']
+            splits_json = traj_json["splits"]
             splits = [int(s) for s in splits_json]
             if len(splits) == 0 or int(splits[0]) != 0:
                 splits.insert(0, 0)
 
             for i in range(len(splits)):
-                name = trajectory_name + '.' + str(i)
+                name = trajectory_name + "." + str(i)
                 states = []
 
                 split_start_idx = splits[i]
@@ -691,22 +742,24 @@ class PathPlannerPath:
                 for s in range(split_start_idx, split_end_idx):
                     states.append(full_traj_states[s].copy_with_time(full_traj_states[s].time_seconds - start_time))
 
-                events: List[Event] = []
+                events: list[Event] = []
                 for original_event in full_events:
                     if start_time <= original_event.get_timestamp() < end_time:
                         events.append(original_event.copy_with_time(original_event.get_timestamp() - start_time))
 
-                path = PathPlannerPath([], PathConstraints.unlimited_constraints(12.0), None,
-                                       GoalEndState(states[-1].linear_velocity, states[-1].pose.rotation()))
+                path = PathPlannerPath(
+                    [],
+                    PathConstraints.unlimited_constraints(12.0),
+                    None,
+                    GoalEndState(states[-1].linear_velocity, states[-1].pose.rotation()),
+                )
                 path._ideal_starting_state = IdealStartingState(
-                    math.hypot(states[0].field_speeds.vx, states[0].field_speeds.vy),
-                    states[0].pose.rotation()
+                    math.hypot(states[0].field_speeds.vx, states[0].field_speeds.vy), states[0].pose.rotation()
                 )
                 path_points = [PathPoint(state.pose.translation()) for state in states]
                 path._all_points = path_points
                 path._is_choreo_path = True
-                path._ideal_trajectory = PathPlannerTrajectory(None, None, None, None, states=states,
-                                                              events=events)
+                path._ideal_trajectory = PathPlannerTrajectory(None, None, None, None, states=states, events=events)
                 path.name = name
                 PathPlannerPath._choreo_path_cache[name] = path
 
@@ -720,7 +773,7 @@ class PathPlannerPath:
         PathPlannerPath._choreo_path_cache.clear()
 
     @staticmethod
-    def waypoints_from_poses(poses: List[Pose2d]) -> List[Waypoint]:
+    def waypoints_from_poses(poses: list[Pose2d]) -> list[Waypoint]:
         """
         Create the bezier waypoints necessary to create a path using a list of poses
 
@@ -728,32 +781,29 @@ class PathPlannerPath:
         :return: Bézier curve waypoints
         """
         if len(poses) < 2:
-            raise ValueError('Not enough poses')
+            raise ValueError("Not enough poses")
 
         # First pose
         waypoints = [
-            Waypoint.auto_control_points(poses[0].translation(), poses[0].rotation(), None, poses[1].translation())]
+            Waypoint.auto_control_points(poses[0].translation(), poses[0].rotation(), None, poses[1].translation())
+        ]
 
         # Middle poses
         for i in range(1, len(poses) - 1):
-            waypoints.append(Waypoint.auto_control_points(
-                poses[i].translation(),
-                poses[i].rotation(),
-                poses[i - 1].translation(),
-                poses[i + 1].translation()
-            ))
+            waypoints.append(
+                Waypoint.auto_control_points(
+                    poses[i].translation(), poses[i].rotation(), poses[i - 1].translation(), poses[i + 1].translation()
+                )
+            )
 
         # Last pose
-        waypoints.append(Waypoint.auto_control_points(
-            poses[-1].translation(),
-            poses[-1].rotation(),
-            poses[-2].translation(),
-            None
-        ))
+        waypoints.append(
+            Waypoint.auto_control_points(poses[-1].translation(), poses[-1].rotation(), poses[-2].translation(), None)
+        )
 
         return waypoints
 
-    def get_all_path_points(self) -> List[PathPoint]:
+    def get_all_path_points(self) -> list[PathPoint]:
         """
         Get all the path points in this path
 
@@ -794,7 +844,7 @@ class PathPlannerPath:
         """
         return self._goal_end_state
 
-    def get_ideal_starting_state(self) -> Union[IdealStartingState, None]:
+    def get_ideal_starting_state(self) -> IdealStartingState | None:
         """
         Get the ideal starting state of this path
 
@@ -802,7 +852,7 @@ class PathPlannerPath:
         """
         return self._ideal_starting_state
 
-    def get_event_markers(self) -> List[EventMarker]:
+    def get_event_markers(self) -> list[EventMarker]:
         """
         Get all the event markers for this path
 
@@ -832,7 +882,7 @@ class PathPlannerPath:
 
         return Pose2d(start_pos, heading)
 
-    def get_starting_holonomic_pose(self) -> Union[Pose2d, None]:
+    def get_starting_holonomic_pose(self) -> Pose2d | None:
         """
         Get the holonomic pose for the start point of this path. If the path does not have an ideal
         starting state, this will return None.
@@ -855,8 +905,9 @@ class PathPlannerPath:
         """
         return self._is_choreo_path
 
-    def generate_trajectory(self, starting_speeds: ChassisVelocities, starting_rotation: Rotation2d,
-                           config: RobotConfig) -> PathPlannerTrajectory:
+    def generate_trajectory(
+        self, starting_speeds: ChassisVelocities, starting_rotation: Rotation2d, config: RobotConfig
+    ) -> PathPlannerTrajectory:
         """
         Generate a trajectory for this path.
 
@@ -880,20 +931,24 @@ class PathPlannerPath:
             # Flip the ideal trajectory
             flipped_traj = self._ideal_trajectory.flip()
 
-        flipped_end_state = GoalEndState(self._goal_end_state.velocity,
-                                       FlippingUtil.flip_field_rotation(self._goal_end_state.rotation))
+        flipped_end_state = GoalEndState(
+            self._goal_end_state.velocity, FlippingUtil.flip_field_rotation(self._goal_end_state.rotation)
+        )
         path = PathPlannerPath([], self._global_constraints, None, flipped_end_state)
         path._all_points = [p.flip() for p in self._all_points]
         path._bezier_points = [w.flip() for w in self._waypoints]
-        path._rotation_targets = [RotationTarget(t.waypoint_relative_position, FlippingUtil.flip_field_rotation(t.target))
-                                 for t in self._rotation_targets]
+        path._rotation_targets = [
+            RotationTarget(t.waypoint_relative_position, FlippingUtil.flip_field_rotation(t.target))
+            for t in self._rotation_targets
+        ]
         path._point_towards_zones = [z.flip() for z in self._point_towards_zones]
         path._constraint_zones = self._constraint_zones
         path._event_markers = self._event_markers
         if self._ideal_starting_state is not None:
-            path._ideal_starting_state = IdealStartingState(self._ideal_starting_state.velocity,
-                                                          FlippingUtil.flip_field_rotation(
-                                                              self._ideal_starting_state.rotation))
+            path._ideal_starting_state = IdealStartingState(
+                self._ideal_starting_state.velocity,
+                FlippingUtil.flip_field_rotation(self._ideal_starting_state.rotation),
+            )
         path._reversed = self._reversed
         path._is_choreo_path = self._is_choreo_path
         path._ideal_trajectory = flipped_traj
@@ -915,96 +970,123 @@ class PathPlannerPath:
         :return: The mirrored path
         """
         path = PathPlannerPath([], PathConstraints(0, 0, 0, 0), None, GoalEndState(0, Rotation2d()))
-    
+
         mirrored_traj = None
         if self._ideal_trajectory is not None:
             traj = self._ideal_trajectory
             # Flip the ideal trajectory
-            mirrored_traj = PathPlannerTrajectory(None, None, None, None, states=[
-                PathPlannerTrajectoryState(
-                    time_seconds=s.time_seconds,
-                    linear_velocity=s.linear_velocity,
-                    pose=Pose2d(self._mirror_translation(s.pose.translation()), -s.pose.rotation()),
-                    field_speeds=ChassisVelocities(s.field_speeds.vx, -s.field_speeds.vy, -s.field_speeds.omega),
-                    feedforwards=DriveFeedforwards(
-                        accelerations_mps=[
-                            s.feedforwards.accelerations_mps[1], s.feedforwards.accelerations_mps[0],
-                            s.feedforwards.accelerations_mps[3], s.feedforwards.accelerations_mps[2]
-                        ],
-                        forces_newtons=[
-                            s.feedforwards.forces_newtons[1], s.feedforwards.forces_newtons[0],
-                            s.feedforwards.forces_newtons[3], s.feedforwards.forces_newtons[2]
-                        ],
-                        torque_currents_amps=[
-                            s.feedforwards.torque_currents_amps[1], s.feedforwards.torque_currents_amps[0],
-                            s.feedforwards.torque_currents_amps[3], s.feedforwards.torque_currents_amps[2]
-                        ],
-                        robot_relative_forces_x_newtons=[
-                            s.feedforwards.robot_relative_forces_x_newtons[1], s.feedforwards.robot_relative_forces_x_newtons[0],
-                            s.feedforwards.robot_relative_forces_x_newtons[3], s.feedforwards.robot_relative_forces_x_newtons[2]
-                        ],
-                        robot_relative_forces_y_newtons=[
-                            s.feedforwards.robot_relative_forces_y_newtons[1], s.feedforwards.robot_relative_forces_y_newtons[0],
-                            s.feedforwards.robot_relative_forces_y_newtons[3], s.feedforwards.robot_relative_forces_y_newtons[2]
-                        ]
-                    ) if len(s.feedforwards.accelerations_mps) == 4 else
-                    DriveFeedforwards(
-                        accelerations_mps=[
-                            s.feedforwards.accelerations_mps[1], s.feedforwards.accelerations_mps[0]
-                        ],
-                        forces_newtons=[
-                            s.feedforwards.forces_newtons[1], s.feedforwards.forces_newtons[0]
-                        ],
-                        torque_currents_amps=[
-                            s.feedforwards.torque_currents_amps[1], s.feedforwards.torque_currents_amps[0]
-                        ],
-                        robot_relative_forces_x_newtons=[
-                            s.feedforwards.robot_relative_forces_x_newtons[1], s.feedforwards.robot_relative_forces_x_newtons[0]
-                        ],
-                        robot_relative_forces_y_newtons=[
-                            s.feedforwards.robot_relative_forces_y_newtons[1], s.feedforwards.robot_relative_forces_y_newtons[0]
-                        ]
-                    ) if len(s.feedforwards.accelerations_mps) == 2 else s.feedforwards,
-                    heading=-s.heading
-                )
-                for s in traj.get_states()
-            ], events=traj.get_events())
-    
+            mirrored_traj = PathPlannerTrajectory(
+                None,
+                None,
+                None,
+                None,
+                states=[
+                    PathPlannerTrajectoryState(
+                        time_seconds=s.time_seconds,
+                        linear_velocity=s.linear_velocity,
+                        pose=Pose2d(self._mirror_translation(s.pose.translation()), -s.pose.rotation()),
+                        field_speeds=ChassisVelocities(s.field_speeds.vx, -s.field_speeds.vy, -s.field_speeds.omega),
+                        feedforwards=DriveFeedforwards(
+                            accelerations_mps=[
+                                s.feedforwards.accelerations_mps[1],
+                                s.feedforwards.accelerations_mps[0],
+                                s.feedforwards.accelerations_mps[3],
+                                s.feedforwards.accelerations_mps[2],
+                            ],
+                            forces_newtons=[
+                                s.feedforwards.forces_newtons[1],
+                                s.feedforwards.forces_newtons[0],
+                                s.feedforwards.forces_newtons[3],
+                                s.feedforwards.forces_newtons[2],
+                            ],
+                            torque_currents_amps=[
+                                s.feedforwards.torque_currents_amps[1],
+                                s.feedforwards.torque_currents_amps[0],
+                                s.feedforwards.torque_currents_amps[3],
+                                s.feedforwards.torque_currents_amps[2],
+                            ],
+                            robot_relative_forces_x_newtons=[
+                                s.feedforwards.robot_relative_forces_x_newtons[1],
+                                s.feedforwards.robot_relative_forces_x_newtons[0],
+                                s.feedforwards.robot_relative_forces_x_newtons[3],
+                                s.feedforwards.robot_relative_forces_x_newtons[2],
+                            ],
+                            robot_relative_forces_y_newtons=[
+                                s.feedforwards.robot_relative_forces_y_newtons[1],
+                                s.feedforwards.robot_relative_forces_y_newtons[0],
+                                s.feedforwards.robot_relative_forces_y_newtons[3],
+                                s.feedforwards.robot_relative_forces_y_newtons[2],
+                            ],
+                        )
+                        if len(s.feedforwards.accelerations_mps) == 4
+                        else DriveFeedforwards(
+                            accelerations_mps=[
+                                s.feedforwards.accelerations_mps[1],
+                                s.feedforwards.accelerations_mps[0],
+                            ],
+                            forces_newtons=[s.feedforwards.forces_newtons[1], s.feedforwards.forces_newtons[0]],
+                            torque_currents_amps=[
+                                s.feedforwards.torque_currents_amps[1],
+                                s.feedforwards.torque_currents_amps[0],
+                            ],
+                            robot_relative_forces_x_newtons=[
+                                s.feedforwards.robot_relative_forces_x_newtons[1],
+                                s.feedforwards.robot_relative_forces_x_newtons[0],
+                            ],
+                            robot_relative_forces_y_newtons=[
+                                s.feedforwards.robot_relative_forces_y_newtons[1],
+                                s.feedforwards.robot_relative_forces_y_newtons[0],
+                            ],
+                        )
+                        if len(s.feedforwards.accelerations_mps) == 2
+                        else s.feedforwards,
+                        heading=-s.heading,
+                    )
+                    for s in traj.get_states()
+                ],
+                events=traj.get_events(),
+            )
+
         path._waypoints = [
             Waypoint(
                 prev_control=self._mirror_translation(w.prev_control) if w.prev_control is not None else None,
                 anchor=self._mirror_translation(w.anchor),
-                next_control=self._mirror_translation(w.next_control) if w.next_control is not None else None
-            ) for w in self._waypoints]
-        path._rotation_targets = [RotationTarget(t.waypoint_relative_position, -t.target) for t in self._rotation_targets]
-        path._point_towards_zones = [PointTowardsZone(
-            z.name,
-            self._mirror_translation(z.target_position),
-            z.min_waypoint_relative_pos,
-            z.max_waypoint_relative_pos,
-            z.rotation_offset
-        ) for z in self._point_towards_zones]
+                next_control=self._mirror_translation(w.next_control) if w.next_control is not None else None,
+            )
+            for w in self._waypoints
+        ]
+        path._rotation_targets = [
+            RotationTarget(t.waypoint_relative_position, -t.target) for t in self._rotation_targets
+        ]
+        path._point_towards_zones = [
+            PointTowardsZone(
+                z.name,
+                self._mirror_translation(z.target_position),
+                z.min_waypoint_relative_pos,
+                z.max_waypoint_relative_pos,
+                z.rotation_offset,
+            )
+            for z in self._point_towards_zones
+        ]
         path._constraint_zones = self._constraint_zones
         path._event_markers = self._event_markers
         path._global_constraints = self._global_constraints
         if self._ideal_starting_state is not None:
-            path._ideal_starting_state = IdealStartingState(self._ideal_starting_state.velocity, -self._ideal_starting_state.rotation)
+            path._ideal_starting_state = IdealStartingState(
+                self._ideal_starting_state.velocity, -self._ideal_starting_state.rotation
+            )
         else:
             path._ideal_starting_state = None
         path._goal_end_state = GoalEndState(self._goal_end_state.velocity, -self._goal_end_state.rotation)
-    
-        path._all_points = [
-            PathPoint(self._mirror_translation(p.position))
-            for p in self._all_points
-        ]
+
+        path._all_points = [PathPoint(self._mirror_translation(p.position)) for p in self._all_points]
         for i, p in enumerate(self._all_points):
             new_point = path._all_points[i]
             new_point.distance_along_path = p.distance_along_path
             new_point.max_v = p.max_v
             if p.rotation_target is not None:
                 new_point.rotation_target = RotationTarget(
-                    p.rotation_target.waypoint_relative_position,
-                    -p.rotation_target.target
+                    p.rotation_target.waypoint_relative_position, -p.rotation_target.target
                 )
             new_point.constraints = p.constraints
             new_point.waypoint_relative_pos = p.waypoint_relative_pos
@@ -1013,10 +1095,10 @@ class PathPlannerPath:
         path._ideal_trajectory = mirrored_traj
         path.prevent_flipping = self.prevent_flipping
         path.name = self.name
-    
+
         return path
 
-    def get_path_poses(self) -> List[Pose2d]:
+    def get_path_poses(self) -> list[Pose2d]:
         """
         Get a list of poses representing every point in this path.
         This can be used to display a path on a field 2d widget, for example.
@@ -1033,7 +1115,7 @@ class PathPlannerPath:
         """
         return angle_or_zero(self.get_point(1).position - self.get_point(0).position)
 
-    def get_ideal_trajectory(self, robot_config: RobotConfig) -> Union[PathPlannerTrajectory, None]:
+    def get_ideal_trajectory(self, robot_config: RobotConfig) -> PathPlannerTrajectory | None:
         """
         If possible, get the ideal trajectory for this path. This trajectory can be used if the robot
         is currently near the start of the path and at the ideal starting state. If there is no ideal
@@ -1047,12 +1129,13 @@ class PathPlannerPath:
             heading = self.get_initial_heading()
             field_speeds = Translation2d(self._ideal_starting_state.velocity, heading)
             starting_speeds = ChassisVelocities(field_speeds.x, field_speeds.y, 0.0).to_robot_relative(heading)
-            self._ideal_trajectory = self.generate_trajectory(starting_speeds, self._ideal_starting_state.rotation,
-                                                            robot_config)
+            self._ideal_trajectory = self.generate_trajectory(
+                starting_speeds, self._ideal_starting_state.rotation, robot_config
+            )
 
         return self._ideal_trajectory
 
-    def get_waypoints(self) -> List[Waypoint]:
+    def get_waypoints(self) -> list[Waypoint]:
         """
         Get the waypoints for this path
 
@@ -1060,7 +1143,7 @@ class PathPlannerPath:
         """
         return self._waypoints
 
-    def get_rotation_targets(self) -> List[RotationTarget]:
+    def get_rotation_targets(self) -> list[RotationTarget]:
         """
         Get the rotation targets for this path
 
@@ -1068,7 +1151,7 @@ class PathPlannerPath:
         """
         return self._rotation_targets
 
-    def get_point_towards_zones(self) -> List[PointTowardsZone]:
+    def get_point_towards_zones(self) -> list[PointTowardsZone]:
         """
         Get the point towards zones for this path
 
@@ -1076,7 +1159,7 @@ class PathPlannerPath:
         """
         return self._point_towards_zones
 
-    def get_constraint_zones(self) -> List[ConstraintsZone]:
+    def get_constraint_zones(self) -> list[ConstraintsZone]:
         """
         Get the constraint zones for this path
 
@@ -1096,7 +1179,7 @@ class PathPlannerPath:
 
         return self._global_constraints
 
-    def _point_zone_for_waypoint_pos(self, pos: float) -> Union[PointTowardsZone, None]:
+    def _point_zone_for_waypoint_pos(self, pos: float) -> PointTowardsZone | None:
         """Internal: point zone for waypoint pos."""
         for z in self._point_towards_zones:
             if z.min_waypoint_relative_pos <= pos <= z.max_waypoint_relative_pos:
@@ -1122,32 +1205,44 @@ class PathPlannerPath:
     @staticmethod
     def _from_json(path_json: dict) -> PathPlannerPath:
         """Internal: from json."""
-        waypoints = [Waypoint.from_json(w) for w in path_json['waypoints']]
-        global_constraints = PathConstraints.from_json(path_json['globalConstraints'])
-        goal_end_state = GoalEndState.from_json(path_json['goalEndState'])
-        ideal_starting_state = IdealStartingState.from_json(path_json['idealStartingState'])
-        is_reversed = bool(path_json['reversed'])
-        rotation_targets = [RotationTarget.from_json(rot_json) for rot_json in path_json['rotationTargets']]
-        point_towards_zones = [PointTowardsZone.from_json(zone_json) for zone_json in
-                             path_json['pointTowardsZones']] if 'pointTowardsZones' in path_json else []
-        constraint_zones = [ConstraintsZone.from_json(zone_json) for zone_json in path_json['constraintZones']]
-        event_markers = [EventMarker.from_json(marker_json) for marker_json in path_json['eventMarkers']]
+        waypoints = [Waypoint.from_json(w) for w in path_json["waypoints"]]
+        global_constraints = PathConstraints.from_json(path_json["globalConstraints"])
+        goal_end_state = GoalEndState.from_json(path_json["goalEndState"])
+        ideal_starting_state = IdealStartingState.from_json(path_json["idealStartingState"])
+        is_reversed = bool(path_json["reversed"])
+        rotation_targets = [RotationTarget.from_json(rot_json) for rot_json in path_json["rotationTargets"]]
+        point_towards_zones = (
+            [PointTowardsZone.from_json(zone_json) for zone_json in path_json["pointTowardsZones"]]
+            if "pointTowardsZones" in path_json
+            else []
+        )
+        constraint_zones = [ConstraintsZone.from_json(zone_json) for zone_json in path_json["constraintZones"]]
+        event_markers = [EventMarker.from_json(marker_json) for marker_json in path_json["eventMarkers"]]
 
-        return PathPlannerPath(waypoints, global_constraints, ideal_starting_state, goal_end_state, rotation_targets,
-                               point_towards_zones, constraint_zones, event_markers, is_reversed)
+        return PathPlannerPath(
+            waypoints,
+            global_constraints,
+            ideal_starting_state,
+            goal_end_state,
+            rotation_targets,
+            point_towards_zones,
+            constraint_zones,
+            event_markers,
+            is_reversed,
+        )
 
     @staticmethod
     def _point_from_json(point_json: dict) -> Translation2d:
         """Internal: point from json."""
-        x = float(point_json['x'])
-        y = float(point_json['y'])
+        x = float(point_json["x"])
+        y = float(point_json["y"])
 
         return Translation2d(x, y)
 
-    def _create_path(self) -> List[PathPoint]:
+    def _create_path(self) -> list[PathPoint]:
         """Internal: create path."""
         if len(self._waypoints) < 2:
-            raise ValueError('A path must have at least 2 waypoints')
+            raise ValueError("A path must have at least 2 waypoints")
 
         unadded_targets = [r for r in self._rotation_targets]
         points = []
@@ -1195,10 +1290,12 @@ class PathPlannerPath:
                     position = self._sample_path(pos)
 
             # Add rotation targets
-            target: Union[RotationTarget, None] = None
+            target: RotationTarget | None = None
             prev_point = points[-1]
 
-            while len(unadded_targets) > 0 and prev_waypoint_pos <= unadded_targets[0].waypoint_relative_position <= pos:
+            while (
+                len(unadded_targets) > 0 and prev_waypoint_pos <= unadded_targets[0].waypoint_relative_position <= pos
+            ):
                 if abs(unadded_targets[0].waypoint_relative_position - prev_waypoint_pos) < 0.001:
                     # Close enough to prev pos
                     prev_point.rotation_target = unadded_targets.pop(0)
@@ -1208,8 +1305,13 @@ class PathPlannerPath:
                 else:
                     # We should insert a point at the exact position
                     t = unadded_targets.pop(0)
-                    points.append(PathPoint(self._sample_path(t.waypoint_relative_position), t,
-                                            self._constraints_for_waypoint_pos(t.waypoint_relative_position)))
+                    points.append(
+                        PathPoint(
+                            self._sample_path(t.waypoint_relative_position),
+                            t,
+                            self._constraints_for_waypoint_pos(t.waypoint_relative_position),
+                        )
+                    )
                     points[-1].waypoint_relative_pos = t.waypoint_relative_position
 
             points.append(PathPoint(position, target, self._constraints_for_waypoint_pos(pos)))
@@ -1254,7 +1356,8 @@ class PathPlannerPath:
             # the current point
             if len(unadded_targets) > 0:
                 if abs(unadded_targets[0].waypoint_relative_position - prev_pos) <= abs(
-                        unadded_targets[0].waypoint_relative_position - pos):
+                    unadded_targets[0].waypoint_relative_position - pos
+                ):
                     points[-1].rotation_target = unadded_targets.pop(0)
 
             points.append(PathPoint(position, None, self._constraints_for_waypoint_pos(pos)))
@@ -1276,22 +1379,42 @@ class PathPlannerPath:
 
             if abs(curve_radius) < 0.25:
                 # Curve radius is too tight for default spacing, insert 4 more points
-                before1_waypoint_pos = float_lerp(points[i - 1].waypoint_relative_pos, points[i].waypoint_relative_pos, 0.33)
-                before2_waypoint_pos = float_lerp(points[i - 1].waypoint_relative_pos, points[i].waypoint_relative_pos, 0.67)
-                after1_waypoint_pos = float_lerp(points[i].waypoint_relative_pos, points[i + 1].waypoint_relative_pos, 0.33)
-                after2_waypoint_pos = float_lerp(points[i].waypoint_relative_pos, points[i + 1].waypoint_relative_pos, 0.67)
+                before1_waypoint_pos = float_lerp(
+                    points[i - 1].waypoint_relative_pos, points[i].waypoint_relative_pos, 0.33
+                )
+                before2_waypoint_pos = float_lerp(
+                    points[i - 1].waypoint_relative_pos, points[i].waypoint_relative_pos, 0.67
+                )
+                after1_waypoint_pos = float_lerp(
+                    points[i].waypoint_relative_pos, points[i + 1].waypoint_relative_pos, 0.33
+                )
+                after2_waypoint_pos = float_lerp(
+                    points[i].waypoint_relative_pos, points[i + 1].waypoint_relative_pos, 0.67
+                )
 
-                before1 = PathPoint(self._sample_path(before1_waypoint_pos), None,
-                                    self._constraints_for_waypoint_pos(before1_waypoint_pos))
+                before1 = PathPoint(
+                    self._sample_path(before1_waypoint_pos),
+                    None,
+                    self._constraints_for_waypoint_pos(before1_waypoint_pos),
+                )
                 before1.waypoint_relative_pos = before1_waypoint_pos
-                before2 = PathPoint(self._sample_path(before2_waypoint_pos), None,
-                                    self._constraints_for_waypoint_pos(before2_waypoint_pos))
+                before2 = PathPoint(
+                    self._sample_path(before2_waypoint_pos),
+                    None,
+                    self._constraints_for_waypoint_pos(before2_waypoint_pos),
+                )
                 before2.waypoint_relative_pos = before2_waypoint_pos
-                after1 = PathPoint(self._sample_path(after1_waypoint_pos), None,
-                                   self._constraints_for_waypoint_pos(after1_waypoint_pos))
+                after1 = PathPoint(
+                    self._sample_path(after1_waypoint_pos),
+                    None,
+                    self._constraints_for_waypoint_pos(after1_waypoint_pos),
+                )
                 after1.waypoint_relative_pos = after1_waypoint_pos
-                after2 = PathPoint(self._sample_path(after2_waypoint_pos), None,
-                                   self._constraints_for_waypoint_pos(after2_waypoint_pos))
+                after2 = PathPoint(
+                    self._sample_path(after2_waypoint_pos),
+                    None,
+                    self._constraints_for_waypoint_pos(after2_waypoint_pos),
+                )
                 after2.waypoint_relative_pos = after2_waypoint_pos
 
                 points.insert(i, before2)
@@ -1301,14 +1424,22 @@ class PathPlannerPath:
                 i += 4
             elif abs(curve_radius) < 0.5:
                 # Curve radius is too tight for default spacing, insert 2 more points
-                before_waypoint_pos = float_lerp(points[i - 1].waypoint_relative_pos, points[i].waypoint_relative_pos, 0.5)
-                after_waypoint_pos = float_lerp(points[i].waypoint_relative_pos, points[i + 1].waypoint_relative_pos, 0.5)
+                before_waypoint_pos = float_lerp(
+                    points[i - 1].waypoint_relative_pos, points[i].waypoint_relative_pos, 0.5
+                )
+                after_waypoint_pos = float_lerp(
+                    points[i].waypoint_relative_pos, points[i + 1].waypoint_relative_pos, 0.5
+                )
 
-                before = PathPoint(self._sample_path(before_waypoint_pos), None,
-                                   self._constraints_for_waypoint_pos(before_waypoint_pos))
+                before = PathPoint(
+                    self._sample_path(before_waypoint_pos),
+                    None,
+                    self._constraints_for_waypoint_pos(before_waypoint_pos),
+                )
                 before.waypoint_relative_pos = before_waypoint_pos
-                after = PathPoint(self._sample_path(after_waypoint_pos), None,
-                                  self._constraints_for_waypoint_pos(after_waypoint_pos))
+                after = PathPoint(
+                    self._sample_path(after_waypoint_pos), None, self._constraints_for_waypoint_pos(after_waypoint_pos)
+                )
                 after.waypoint_relative_pos = after_waypoint_pos
 
                 points.insert(i, before)
@@ -1329,14 +1460,17 @@ class PathPlannerPath:
                 curve_radius = self._get_curve_radius_at_point(i)
 
                 if math.isfinite(curve_radius):
-                    point.max_v = min(math.sqrt(point.constraints.max_acceleration_mps_sq * math.fabs(curve_radius)),
-                                     point.constraints.max_velocity_mps)
+                    point.max_v = min(
+                        math.sqrt(point.constraints.max_acceleration_mps_sq * math.fabs(curve_radius)),
+                        point.constraints.max_velocity_mps,
+                    )
                 else:
                     point.max_v = point.constraints.max_velocity_mps
 
                 if i != 0:
                     point.distance_along_path = self.get_point(i - 1).distance_along_path + (
-                        self.get_point(i - 1).position.distance(point.position))
+                        self.get_point(i - 1).position.distance(point.position)
+                    )
 
             self.get_point(self.num_points() - 1).rotation_target = RotationTarget(-1, self._goal_end_state.rotation)
             self.get_point(self.num_points() - 1).max_v = self._goal_end_state.velocity
@@ -1344,20 +1478,17 @@ class PathPlannerPath:
     def _get_curve_radius_at_point(self, index: int) -> float:
         """Internal: get curve radius at point."""
         if self.num_points() < 3:
-            return float('inf')
+            return float("inf")
 
         if index == 0:
             return calculate_radius(
-                self.get_point(index).position,
-                self.get_point(index + 1).position,
-                self.get_point(index + 2).position)
+                self.get_point(index).position, self.get_point(index + 1).position, self.get_point(index + 2).position
+            )
         elif index == self.num_points() - 1:
             return calculate_radius(
-                self.get_point(index - 2).position,
-                self.get_point(index - 1).position,
-                self.get_point(index).position)
+                self.get_point(index - 2).position, self.get_point(index - 1).position, self.get_point(index).position
+            )
         else:
             return calculate_radius(
-                self.get_point(index - 1).position,
-                self.get_point(index).position,
-                self.get_point(index + 1).position)
+                self.get_point(index - 1).position, self.get_point(index).position, self.get_point(index + 1).position
+            )

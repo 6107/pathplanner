@@ -1,15 +1,18 @@
-from typing import List, TYPE_CHECKING, Callable
-from commands2 import Command, Subsystem, CommandScheduler, cmd
+from collections.abc import Callable
+from typing import TYPE_CHECKING
+
+from commands2 import Command, CommandScheduler, Subsystem, cmd
 from commands2.button import Trigger
 from wpilib import EventLoop
 
 if TYPE_CHECKING:
-    from .trajectory import PathPlannerTrajectory
     from .path import PathPlannerPath
+    from .trajectory import PathPlannerTrajectory
 
 
 class Event:
     """Base class for events that occur at a time in a trajectory."""
+
     _timestamp: float
 
     def __init__(self, timestamp: float):
@@ -32,7 +35,7 @@ class Event:
         """
         self._timestamp = timestamp
 
-    def handle_event(self, event_scheduler: 'EventScheduler') -> None:
+    def handle_event(self, event_scheduler: EventScheduler) -> None:
         """
         Run this event.
 
@@ -40,7 +43,7 @@ class Event:
         """
         raise NotImplementedError
 
-    def cancel_event(self, event_scheduler: 'EventScheduler') -> None:
+    def cancel_event(self, event_scheduler: EventScheduler) -> None:
         """
         Cancel this event.
 
@@ -48,7 +51,7 @@ class Event:
         """
         raise NotImplementedError
 
-    def copy_with_time(self, timestamp: float) -> 'Event':
+    def copy_with_time(self, timestamp: float) -> Event:
         """
         Return a copy of this event at a new time.
 
@@ -59,8 +62,9 @@ class Event:
 
 class EventScheduler:
     """Schedules and cancels commands and triggers for trajectory events."""
+
     _event_commands: dict
-    _upcoming_events: List[Event]
+    _upcoming_events: list[Event]
 
     _event_loop: EventLoop = EventLoop()
 
@@ -71,7 +75,7 @@ class EventScheduler:
         self._event_commands = {}
         self._upcoming_events = []
 
-    def initialize(self, trajectory: 'PathPlannerTrajectory') -> None:
+    def initialize(self, trajectory: PathPlannerTrajectory) -> None:
         """
         Initialize the EventScheduler for the given trajectory. This should be called from the initialize
         method of the command running this scheduler.
@@ -124,7 +128,7 @@ class EventScheduler:
         self._upcoming_events.clear()
 
     @staticmethod
-    def get_scheduler_requirements(path: 'PathPlannerPath') -> set[Subsystem]:
+    def get_scheduler_requirements(path: PathPlannerPath) -> set[Subsystem]:
         """
         Get the event requirements for the given path
 
@@ -183,12 +187,14 @@ class EventScheduler:
 
 class EventTrigger(Trigger):
     """Trigger that is active while a named PathPlanner event is active."""
+
     _event_conditions: dict[str, bool] = {}
 
     def __init__(self, name: str, event_loop: EventLoop = None):
         """Create a new instance."""
-        super().__init__(event_loop if event_loop is not None else EventScheduler.get_event_loop(),
-                         EventTrigger.poll_condition(name))
+        super().__init__(
+            event_loop if event_loop is not None else EventScheduler.get_event_loop(), EventTrigger.poll_condition(name)
+        )
 
     @staticmethod
     def set_condition(name: str, value: bool) -> None:
@@ -217,12 +223,15 @@ class EventTrigger(Trigger):
 
 class PointTowardsZoneTrigger(Trigger):
     """Trigger that is active while the robot is within a named point towards zone."""
+
     _zone_conditions: dict[str, bool] = {}
 
     def __init__(self, name: str, event_loop: EventLoop = None):
         """Create a new instance."""
-        super().__init__(event_loop if event_loop is not None else EventScheduler.get_event_loop(),
-                         PointTowardsZoneTrigger.poll_condition(name))
+        super().__init__(
+            event_loop if event_loop is not None else EventScheduler.get_event_loop(),
+            PointTowardsZoneTrigger.poll_condition(name),
+        )
 
     @staticmethod
     def set_within_zone(name: str, within_zone: bool) -> None:
@@ -251,6 +260,7 @@ class PointTowardsZoneTrigger(Trigger):
 
 class ScheduleCommandEvent(Event):
     """Event that schedules a command."""
+
     _command: Command
 
     def __init__(self, timestamp: float, command: Command):
@@ -263,7 +273,7 @@ class ScheduleCommandEvent(Event):
         super().__init__(timestamp)
         self._command = command
 
-    def handle_event(self, event_scheduler: 'EventScheduler') -> None:
+    def handle_event(self, event_scheduler: EventScheduler) -> None:
         """
         Run this event.
 
@@ -271,14 +281,13 @@ class ScheduleCommandEvent(Event):
         """
         event_scheduler.schedule_command(self._command)
 
-    def cancel_event(self, event_scheduler: 'EventScheduler') -> None:
+    def cancel_event(self, event_scheduler: EventScheduler) -> None:
         # Do nothing
         """
         Cancel this event.
 
         :param event_scheduler: The event loop/controller handling the event
         """
-        pass
 
     def copy_with_time(self, timestamp: float) -> Event:
         """
@@ -291,6 +300,7 @@ class ScheduleCommandEvent(Event):
 
 class CancelCommandEvent(Event):
     """Event that cancels a command."""
+
     _command: Command
 
     def __init__(self, timestamp: float, command: Command):
@@ -303,7 +313,7 @@ class CancelCommandEvent(Event):
         super().__init__(timestamp)
         self._command = command
 
-    def handle_event(self, event_scheduler: 'EventScheduler') -> None:
+    def handle_event(self, event_scheduler: EventScheduler) -> None:
         """
         Run this event.
 
@@ -311,14 +321,13 @@ class CancelCommandEvent(Event):
         """
         event_scheduler.cancel_command(self._command)
 
-    def cancel_event(self, event_scheduler: 'EventScheduler') -> None:
+    def cancel_event(self, event_scheduler: EventScheduler) -> None:
         # Do nothing
         """
         Cancel this event.
 
         :param event_scheduler: The event loop/controller handling the event
         """
-        pass
 
     def copy_with_time(self, timestamp: float) -> Event:
         """
@@ -331,6 +340,7 @@ class CancelCommandEvent(Event):
 
 class TriggerEvent(Event):
     """Event that sets a named event trigger condition."""
+
     _name: str
     _active: bool
 
@@ -346,7 +356,7 @@ class TriggerEvent(Event):
         self._name = name
         self._active = active
 
-    def handle_event(self, event_scheduler: 'EventScheduler') -> None:
+    def handle_event(self, event_scheduler: EventScheduler) -> None:
         """
         Run this event.
 
@@ -354,7 +364,7 @@ class TriggerEvent(Event):
         """
         EventTrigger.set_condition(self._name, self._active)
 
-    def cancel_event(self, event_scheduler: 'EventScheduler') -> None:
+    def cancel_event(self, event_scheduler: EventScheduler) -> None:
         """
         Cancel this event.
 
@@ -374,6 +384,7 @@ class TriggerEvent(Event):
 
 class PointTowardsZoneEvent(Event):
     """Event that sets a point towards zone condition."""
+
     _name: str
     _active: bool
 
@@ -389,7 +400,7 @@ class PointTowardsZoneEvent(Event):
         self._name = name
         self._active = active
 
-    def handle_event(self, event_scheduler: 'EventScheduler') -> None:
+    def handle_event(self, event_scheduler: EventScheduler) -> None:
         """
         Run this event.
 
@@ -397,7 +408,7 @@ class PointTowardsZoneEvent(Event):
         """
         PointTowardsZoneTrigger.set_within_zone(self._name, self._active)
 
-    def cancel_event(self, event_scheduler: 'EventScheduler') -> None:
+    def cancel_event(self, event_scheduler: EventScheduler) -> None:
         """
         Cancel this event.
 
@@ -417,6 +428,7 @@ class PointTowardsZoneEvent(Event):
 
 class OneShotTriggerEvent(Event):
     """Event that briefly activates a named event trigger."""
+
     _name: str
     _reset_command: Command
 
@@ -429,10 +441,13 @@ class OneShotTriggerEvent(Event):
         """
         super().__init__(timestamp)
         self._name = name
-        self._reset_command = cmd.wait_seconds(0).and_then(
-            cmd.run_once(lambda: EventTrigger.set_condition(self._name, False))).ignoring_disable(True)
+        self._reset_command = (
+            cmd.wait_seconds(0)
+            .and_then(cmd.run_once(lambda: EventTrigger.set_condition(self._name, False)))
+            .ignoring_disable(True)
+        )
 
-    def handle_event(self, event_scheduler: 'EventScheduler') -> None:
+    def handle_event(self, event_scheduler: EventScheduler) -> None:
         """
         Run this event.
 
@@ -443,14 +458,13 @@ class OneShotTriggerEvent(Event):
         # in its entirety, since the EventScheduler could cancel this command before it finishes
         CommandScheduler.get_instance().schedule(self._reset_command)
 
-    def cancel_event(self, event_scheduler: 'EventScheduler') -> None:
+    def cancel_event(self, event_scheduler: EventScheduler) -> None:
         # Do nothing
         """
         Cancel this event.
 
         :param event_scheduler: The event loop/controller handling the event
         """
-        pass
 
     def copy_with_time(self, timestamp: float) -> Event:
         """
