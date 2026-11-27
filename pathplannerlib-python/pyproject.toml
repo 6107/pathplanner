@@ -13,17 +13,26 @@ classifiers = [
     "License :: OSI Approved :: MIT License",
     "Programming Language :: Python",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.14",
 ]
 keywords = ["pathplannerlib"]
 dependencies = [
-    "pyntcore >=2026.1.1",
-    "robotpy-wpimath >=2026.1.1",
-    "robotpy-commands-v2 >=2026.1.1",
-    "robotpy-wpiutil >=2026.1.1",
-    "robotpy-hal >=2026.1.1",
+    "wpilib >=2027.0.0a8",
+    "pyntcore >=2027.0.0a8",
+    "robotpy-wpimath >=2027.0.0a8",
+    "robotpy-commands-v2 >=2027.0.0a8",
+    "robotpy-wpiutil >=2027.0.0a8",
+    "robotpy-hal >=2027.0.0a8",
+    "robotpy-tunables >=2027.0.0a8",
     "numpy >=2.1.1",
 ]
-requires-python = ">=3.8"
+requires-python = ">=3.14"
+
+[project.optional-dependencies]
+test = [
+    "pytest >=8.0",
+    "pytest-cov >=5.0",
+]
 
 [project.urls]
 Homepage = "https://github.com/mjansen4857/pathplanner"

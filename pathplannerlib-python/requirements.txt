@@ -1,7 +1,9 @@
 setuptools~=74.1.2
-pyntcore>=2026.1.1
-robotpy-wpimath>=2026.1.1
-robotpy-commands-v2>=2026.1.1
-robotpy-wpiutil>=2026.1.1
-robotpy-hal>=2026.1.1
+pyntcore>=2027.0.0a8
+robotpy-wpimath>=2027.0.0a8
+robotpy-commands-v2>=2027.0.0a8
+robotpy-wpiutil>=2027.0.0a8
+robotpy-hal>=2027.0.0a8
+robotpy-tunables>=2027.0.0a8
+wpilib>=2027.0.0a8
 numpy>=2.1.1
