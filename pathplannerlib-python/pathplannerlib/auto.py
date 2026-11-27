@@ -1,22 +1,23 @@
 from commands2.functionalcommand import FunctionalCommand
 import commands2.cmd as cmd
-from wpilib.event import EventLoop
+from wpilib import EventLoop
 from .path import PathPlannerPath, PathConstraints
 from typing import Callable, List
-from wpimath.geometry import Pose2d, Translation2d
-from wpimath.kinematics import ChassisSpeeds
+from wpimath import Pose2d, Translation2d
+from wpimath import ChassisVelocities
 from .commands import FollowPathCommand, PathfindingCommand, PathfindThenFollowPath
 from .util import FlippingUtil, DriveFeedforwards
 from .controller import PathFollowingController
 from .events import EventTrigger, PointTowardsZoneTrigger
 import os
-from wpilib import getDeployDirectory, reportError, reportWarning, SendableChooser, Timer
+from wpilib import get_deploy_directory, report_error, report_warning, Timer
+from tunables import Selectable
 import json
 from commands2.command import Command
 from commands2.subsystem import Subsystem
 from commands2.button import Trigger
 from .config import RobotConfig
-from hal import report, tResourceType
+import hal
 
 
 class NamedCommands:
@@ -53,7 +54,7 @@ class NamedCommands:
         if NamedCommands.hasCommand(name):
             return CommandUtil.wrappedEventCommand(NamedCommands._namedCommands[name])
         else:
-            reportWarning(
+            report_warning(
                 f"PathPlanner attempted to create a command '{name}' that has not been registered with NamedCommands.registerCommand",
                 False)
             return cmd.none()
@@ -74,8 +75,8 @@ class CommandUtil:
             lambda: event_command.initialize(),
             lambda: event_command.execute(),
             lambda interupted: event_command.end(interupted),
-            lambda: event_command.isFinished(),
-            *event_command.getRequirements()
+            lambda: event_command.is_finished(),
+            *event_command.get_requirements()
         )
 
     @staticmethod
@@ -113,9 +114,9 @@ class CommandUtil:
         waitJson = data_json['waitTime']
         if waitJson is dict:
             # Choreo expression
-            return cmd.waitSeconds(float(waitJson['val']))
+            return cmd.wait_seconds(float(waitJson['val']))
         else:
-            return cmd.waitSeconds(float(waitJson))
+            return cmd.wait_seconds(float(waitJson))
 
     @staticmethod
     def _namedCommandFromData(data_json: dict) -> Command:
@@ -176,7 +177,7 @@ class PathPlannerAuto(Command):
         if not AutoBuilder.isConfigured():
             raise RuntimeError('AutoBuilder was not configured before attempting to load a PathPlannerAuto from file')
 
-        filePath = os.path.join(getDeployDirectory(), 'pathplanner', 'autos', auto_name + '.auto')
+        filePath = os.path.join(get_deploy_directory(), 'pathplanner', 'autos', auto_name + '.auto')
 
         with open(filePath, 'r') as f:
             auto_json = json.loads(f.read())
@@ -191,14 +192,14 @@ class PathPlannerAuto(Command):
 
             self._initFromJson(auto_json, mirror)
 
-        self.addRequirements(*self._autoCommand.getRequirements())
-        self.setName(auto_name)
+        self.add_requirements(*self._autoCommand.get_requirements())
+        self.set_name(auto_name)
 
         self._autoLoop = EventLoop()
         self.timer = Timer()
 
         PathPlannerAuto._instances += 1
-        report(tResourceType.kResourceType_PathPlannerAuto.value, PathPlannerAuto._instances)
+        hal.report_usage("PathPlanner/PathPlannerAuto", PathPlannerAuto._instances, "")
 
     def _initFromJson(self, auto_json: dict, mirror: bool):
         commandJson = auto_json['command']
@@ -249,7 +250,7 @@ class PathPlannerAuto(Command):
         :param auto_name: Name of the auto to get the path group from
         :return: List of paths in the auto
         """
-        filePath = os.path.join(getDeployDirectory(), 'pathplanner', 'autos', auto_name + '.auto')
+        filePath = os.path.join(get_deploy_directory(), 'pathplanner', 'autos', auto_name + '.auto')
 
         with open(filePath, 'r') as f:
             auto_json = json.loads(f.read())
@@ -269,8 +270,8 @@ class PathPlannerAuto(Command):
 
         self._autoLoop.poll()
 
-    def isFinished(self) -> bool:
-        return self._autoCommand.isFinished()
+    def is_finished(self) -> bool:
+        return self._autoCommand.is_finished()
 
     def end(self, interrupted: bool):
         self._autoCommand.end(interrupted)
@@ -351,8 +352,7 @@ class PathPlannerAuto(Command):
         automatically flipped
 
         :param fieldPosition: The target field position
-        :param toleranceMeters: The position tolerance, in meters. The trigger will be high when within this distance \
-            from the target position
+        :param toleranceMeters: The position tolerance, in meters. The trigger will be high when within this distance from the target position
         :return: nearFieldPosition trigger
         """
         return self.condition(
@@ -444,8 +444,8 @@ class AutoBuilder:
 
     @staticmethod
     def configure(pose_supplier: Callable[[], Pose2d], reset_pose: Callable[[Pose2d], None],
-                  robot_relative_speeds_supplier: Callable[[], ChassisSpeeds],
-                  output: Callable[[ChassisSpeeds, DriveFeedforwards], None],
+                  robot_relative_speeds_supplier: Callable[[], ChassisVelocities],
+                  output: Callable[[ChassisVelocities, DriveFeedforwards], None],
                   controller: PathFollowingController,
                   robot_config: RobotConfig,
                   should_flip_path: Callable[[], bool],
@@ -456,7 +456,7 @@ class AutoBuilder:
         :param pose_supplier: a supplier for the robot's current pose
         :param reset_pose: a consumer for resetting the robot's pose
         :param robot_relative_speeds_supplier: a supplier for the robot's current robot relative chassis speeds
-        :param output: Output function that accepts robot-relative ChassisSpeeds and feedforwards for
+        :param output: Output function that accepts robot-relative ChassisVelocities and feedforwards for
             each drive motor. If using swerve, these feedforwards will be in FL, FR, BL, BR order. If
             using a differential drive, they will be in L, R order.
             <p>NOTE: These feedforwards are assuming unoptimized module states. When you optimize your
@@ -467,7 +467,7 @@ class AutoBuilder:
         :param drive_subsystem: the subsystem for the robot's drive
         """
         if AutoBuilder._configured:
-            reportError('AutoBuilder has already been configured. This is likely in error.', True)
+            report_error('AutoBuilder has already been configured. This is likely in error.', True)
 
         AutoBuilder._pathFollowingCommandBuilder = lambda path: FollowPathCommand(
             path,
@@ -485,8 +485,7 @@ class AutoBuilder:
         AutoBuilder._shouldFlipPath = should_flip_path
         AutoBuilder._isHolonomic = robot_config.isHolonomic
 
-        AutoBuilder._pathfindToPoseCommandBuilder = \
-            lambda pose, constraints, goal_end_vel: PathfindingCommand(
+        AutoBuilder._pathfindToPoseCommandBuilder = lambda pose, constraints, goal_end_vel: PathfindingCommand(
                 constraints,
                 pose_supplier,
                 robot_relative_speeds_supplier,
@@ -498,8 +497,7 @@ class AutoBuilder:
                 target_pose=pose,
                 goal_end_vel=goal_end_vel
             )
-        AutoBuilder._pathfindThenFollowPathCommandBuilder = \
-            lambda path, constraints: PathfindThenFollowPath(
+        AutoBuilder._pathfindThenFollowPathCommandBuilder = lambda path, constraints: PathfindThenFollowPath(
                 path,
                 constraints,
                 pose_supplier,
@@ -526,7 +524,7 @@ class AutoBuilder:
         :param should_flip_pose: Supplier that determines if the starting pose should be flipped to the other side of the field. This will maintain a global blue alliance origin. NOTE: paths will not be flipped when configured with a custom path following command. Flipping the paths must be handled in your command.
         """
         if AutoBuilder._configured:
-            reportError('AutoBuilder has already been configured. This is likely in error.', True)
+            report_error('AutoBuilder has already been configured. This is likely in error.', True)
 
         AutoBuilder._pathFollowingCommandBuilder = path_following_command_builder
         AutoBuilder._resetPose = reset_pose
@@ -650,7 +648,7 @@ class AutoBuilder:
         :param bluePose: The pose to reset to, relative to blue alliance origin
         :return: Command to reset the robot's odometry
         """
-        return cmd.runOnce(lambda: AutoBuilder._resetPose(
+        return cmd.run_once(lambda: AutoBuilder._resetPose(
             FlippingUtil.flipFieldPose(bluePose) if AutoBuilder._shouldFlipPath() else bluePose))
 
     @staticmethod
@@ -664,7 +662,7 @@ class AutoBuilder:
         return PathPlannerAuto(auto_name)
 
     @staticmethod
-    def buildAutoChooser(default_auto_name: str = "") -> SendableChooser:
+    def buildAutoChooser(default_auto_name: str = "") -> Selectable:
         """
         Create and populate a sendable chooser with all PathPlannerAutos in the project and the default auto name selected.
         
@@ -673,21 +671,21 @@ class AutoBuilder:
         """
         if not AutoBuilder.isConfigured():
             raise RuntimeError('AutoBuilder was not configured before attempting to build an auto chooser')
-        auto_folder_path = os.path.join(getDeployDirectory(), 'pathplanner', 'autos')
+        auto_folder_path = os.path.join(get_deploy_directory(), 'pathplanner', 'autos')
         auto_list = os.listdir(auto_folder_path)
 
-        chooser = SendableChooser()
+        chooser = Selectable()
         default_auto_added = False
 
         for auto in auto_list:
             auto = auto.removesuffix(".auto")
             if auto == default_auto_name:
                 default_auto_added = True
-                chooser.setDefaultOption(auto, AutoBuilder.buildAuto(auto))
+                chooser.add_default(auto, AutoBuilder.buildAuto(auto))
             else:
-                chooser.addOption(auto, AutoBuilder.buildAuto(auto))
+                chooser.add(auto, AutoBuilder.buildAuto(auto))
         if not default_auto_added:
-            chooser.setDefaultOption("None", cmd.none())
+            chooser.add_default("None", cmd.none())
         else:
-            chooser.addOption("None", cmd.none())
+            chooser.add("None", cmd.none())
         return chooser

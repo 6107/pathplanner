@@ -7,8 +7,8 @@ from .trajectory import PathPlannerTrajectory
 from .telemetry import PPLibTelemetry
 from .logging import PathPlannerLogging
 from .util import floatLerp, FlippingUtil, DriveFeedforwards
-from wpimath.geometry import Pose2d, Rotation2d
-from wpimath.kinematics import ChassisSpeeds
+from wpimath import Pose2d, Rotation2d
+from wpimath import ChassisVelocities
 from wpilib import Timer
 from commands2 import Command, Subsystem, SequentialCommandGroup, DeferredCommand
 import commands2.cmd as cmd
@@ -16,14 +16,14 @@ from typing import Callable
 from .config import RobotConfig
 from .pathfinding import Pathfinding
 from .events import EventScheduler
-from hal import report, tResourceType
+import hal
 
 
 class FollowPathCommand(Command):
     _originalPath: PathPlannerPath
     _poseSupplier: Callable[[], Pose2d]
-    _speedsSupplier: Callable[[], ChassisSpeeds]
-    _output: Callable[[ChassisSpeeds, DriveFeedforwards], None]
+    _speedsSupplier: Callable[[], ChassisVelocities]
+    _output: Callable[[ChassisVelocities, DriveFeedforwards], None]
     _controller: PathFollowingController
     _robotConfig: RobotConfig
     _shouldFlipPath: Callable[[], bool]
@@ -38,8 +38,8 @@ class FollowPathCommand(Command):
     currentPathName: str = ''
 
     def __init__(self, path: PathPlannerPath, pose_supplier: Callable[[], Pose2d],
-                 speeds_supplier: Callable[[], ChassisSpeeds],
-                 output: Callable[[ChassisSpeeds, DriveFeedforwards], None],
+                 speeds_supplier: Callable[[], ChassisVelocities],
+                 output: Callable[[ChassisVelocities, DriveFeedforwards], None],
                  controller: PathFollowingController, robot_config: RobotConfig,
                  should_flip_path: Callable[[], bool], *requirements: Subsystem):
         """
@@ -48,7 +48,7 @@ class FollowPathCommand(Command):
         :param path: The path to follow
         :param pose_supplier: Function that supplies the current field-relative pose of the robot
         :param speeds_supplier: Function that supplies the current robot-relative chassis speeds
-        :param output: Output function that accepts robot-relative ChassisSpeeds and feedforwards for
+        :param output: Output function that accepts robot-relative ChassisVelocities and feedforwards for
             each drive motor. If using swerve, these feedforwards will be in FL, FR, BL, BR order. If
             using a differential drive, they will be in L, R order.
             <p>NOTE: These feedforwards are assuming unoptimized module states. When you optimize your
@@ -69,14 +69,14 @@ class FollowPathCommand(Command):
         self._shouldFlipPath = should_flip_path
         self._eventScheduler = EventScheduler()
 
-        self.addRequirements(*requirements)
+        self.add_requirements(*requirements)
 
         eventReqs = EventScheduler.getSchedulerRequirements(self._originalPath)
         for req in requirements:
             if req in eventReqs:
                 raise RuntimeError(
                     'Events that are triggered during path following cannot require the drive subsystem')
-        self.addRequirements(*eventReqs)
+        self.add_requirements(*eventReqs)
 
         self._path = self._originalPath
         # Ensure the ideal trajectory is generated
@@ -147,9 +147,9 @@ class FollowPathCommand(Command):
 
         self._eventScheduler.execute(currentTime)
 
-    def isFinished(self) -> bool:
+    def is_finished(self) -> bool:
         totalTime = self._trajectory.getTotalTimeSeconds()
-        return self._timer.hasElapsed(totalTime) or not math.isfinite(totalTime)
+        return self._timer.has_elapsed(totalTime) or not math.isfinite(totalTime)
 
     def end(self, interrupted: bool):
         self._timer.stop()
@@ -158,7 +158,7 @@ class FollowPathCommand(Command):
         # Only output 0 speeds when ending a path that is supposed to stop, this allows interrupting
         # the command to smoothly transition into some auto-alignment routine
         if not interrupted and self._path.getGoalEndState().velocity < 0.1:
-            self._output(ChassisSpeeds(), DriveFeedforwards.zeros(self._robotConfig.numModules))
+            self._output(ChassisVelocities(), DriveFeedforwards.zeros(self._robotConfig.numModules))
 
         PathPlannerLogging.logActivePath(None)
 
@@ -173,8 +173,8 @@ class PathfindingCommand(Command):
     _goalEndState: GoalEndState
     _constraints: PathConstraints
     _poseSupplier: Callable[[], Pose2d]
-    _speedsSupplier: Callable[[], ChassisSpeeds]
-    _output: Callable[[ChassisSpeeds, DriveFeedforwards], None]
+    _speedsSupplier: Callable[[], ChassisVelocities]
+    _output: Callable[[ChassisVelocities, DriveFeedforwards], None]
     _controller: PathFollowingController
     _robotConfig: RobotConfig
     _shouldFlipPath: Callable[[], bool]
@@ -189,8 +189,8 @@ class PathfindingCommand(Command):
     _instances: int = 0
 
     def __init__(self, constraints: PathConstraints, pose_supplier: Callable[[], Pose2d],
-                 speeds_supplier: Callable[[], ChassisSpeeds],
-                 output: Callable[[ChassisSpeeds, DriveFeedforwards], None],
+                 speeds_supplier: Callable[[], ChassisVelocities],
+                 output: Callable[[ChassisVelocities, DriveFeedforwards], None],
                  controller: PathFollowingController, robot_config: RobotConfig,
                  should_flip_path: Callable[[], bool], *requirements: Subsystem,
                  target_path: PathPlannerPath = None, target_pose: Pose2d = None,
@@ -201,7 +201,7 @@ class PathfindingCommand(Command):
         :param constraints: The constraints to use while path following
         :param pose_supplier: Function that supplies the current field-relative pose of the robot
         :param speeds_supplier: Function that supplies the current robot-relative chassis speeds
-        :param output: Output function that accepts robot-relative ChassisSpeeds and feedforwards for
+        :param output: Output function that accepts robot-relative ChassisVelocities and feedforwards for
             each drive motor. If using swerve, these feedforwards will be in FL, FR, BL, BR order. If
             using a differential drive, they will be in L, R order.
             <p>NOTE: These feedforwards are assuming unoptimized module states. When you optimize your
@@ -218,7 +218,7 @@ class PathfindingCommand(Command):
         if target_path is None and target_pose is None:
             raise ValueError('Either target_path or target_pose must be specified for PathfindingCommand')
 
-        self.addRequirements(*requirements)
+        self.add_requirements(*requirements)
 
         Pathfinding.ensureInitialized()
 
@@ -254,7 +254,7 @@ class PathfindingCommand(Command):
             self._goalEndState = GoalEndState(goal_end_vel, target_pose.rotation())
 
         PathfindingCommand._instances += 1
-        report(tResourceType.kResourceType_PathFindingCommand.value, PathfindingCommand._instances)
+        hal.report_usage("PathPlanner/PathfindingCommand", PathfindingCommand._instances, "")
 
     def initialize(self):
         self._currentTrajectory = None
@@ -273,7 +273,7 @@ class PathfindingCommand(Command):
                 self._goalEndState = GoalEndState(self._goalEndState.velocity, self._targetPose.rotation())
 
         if currentPose.translation().distance(self._targetPose.translation()) < 0.5:
-            self._output(ChassisSpeeds(), DriveFeedforwards.zeros(self._robotConfig.numModules))
+            self._output(ChassisVelocities(), DriveFeedforwards.zeros(self._robotConfig.numModules))
             self._finish = True
         else:
             Pathfinding.setStartPosition(currentPose.translation())
@@ -361,7 +361,7 @@ class PathfindingCommand(Command):
 
             self._output(targetSpeeds, targetState.feedforwards)
 
-    def isFinished(self) -> bool:
+    def is_finished(self) -> bool:
         if self._finish:
             return True
 
@@ -375,7 +375,7 @@ class PathfindingCommand(Command):
             return currentPose.translation().distance(self._targetPose.translation()) <= stoppingDistance
 
         if self._currentTrajectory is not None:
-            return self._timer.hasElapsed(self._currentTrajectory.getTotalTimeSeconds() - self._timeOffset)
+            return self._timer.has_elapsed(self._currentTrajectory.getTotalTimeSeconds() - self._timeOffset)
 
         return False
 
@@ -385,7 +385,7 @@ class PathfindingCommand(Command):
         # Only output 0 speeds when ending a path that is supposed to stop, this allows interrupting
         # the command to smoothly transition into some auto-alignment routine
         if not interrupted and self._goalEndState.velocity < 0.1:
-            self._output(ChassisSpeeds(), DriveFeedforwards.zeros(self._robotConfig.numModules))
+            self._output(ChassisVelocities(), DriveFeedforwards.zeros(self._robotConfig.numModules))
 
         PathPlannerLogging.logActivePath(None)
 
@@ -393,8 +393,8 @@ class PathfindingCommand(Command):
 class PathfindThenFollowPath(SequentialCommandGroup):
     def __init__(self, goal_path: PathPlannerPath, pathfinding_constraints: PathConstraints,
                  pose_supplier: Callable[[], Pose2d],
-                 speeds_supplier: Callable[[], ChassisSpeeds],
-                 output: Callable[[ChassisSpeeds, DriveFeedforwards], None],
+                 speeds_supplier: Callable[[], ChassisVelocities],
+                 output: Callable[[ChassisVelocities, DriveFeedforwards], None],
                  controller: PathFollowingController, robot_config: RobotConfig,
                  should_flip_path: Callable[[], bool], *requirements: Subsystem):
         """
@@ -404,7 +404,7 @@ class PathfindThenFollowPath(SequentialCommandGroup):
         :param pathfinding_constraints: the path constraints for pathfinding
         :param pose_supplier: a supplier for the robot's current pose
         :param speeds_supplier: a supplier for the robot's current robot relative speeds
-        :param output: Output function that accepts robot-relative ChassisSpeeds and feedforwards for
+        :param output: Output function that accepts robot-relative ChassisVelocities and feedforwards for
             each drive motor. If using swerve, these feedforwards will be in FL, FR, BL, BR order. If
             using a differential drive, they will be in L, R order.
             <p>NOTE: These feedforwards are assuming unoptimized module states. When you optimize your
@@ -422,7 +422,7 @@ class PathfindThenFollowPath(SequentialCommandGroup):
 
             startPose = pose_supplier()
             startSpeeds = speeds_supplier()
-            startFieldSpeeds = ChassisSpeeds.fromRobotRelativeSpeeds(startSpeeds, startPose.rotation())
+            startFieldSpeeds = startSpeeds.to_field_relative(startPose.rotation())
 
             startHeading = Rotation2d(startFieldSpeeds.vx, startFieldSpeeds.vy)
 

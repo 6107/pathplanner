@@ -3,18 +3,18 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 from typing import Final, List, Union
-from wpimath.geometry import Rotation2d, Translation2d, Pose2d
-from wpimath.kinematics import ChassisSpeeds
+from wpimath import Rotation2d, Translation2d, Pose2d
+from wpimath import ChassisVelocities
 import wpimath.units as units
-from wpimath import inputModulus
+from wpimath import input_modulus
 from commands2 import Command
 
 from .events import OneShotTriggerEvent, ScheduleCommandEvent, Event
 from .util import cubicLerp, calculateRadius, floatLerp, FlippingUtil, translation2dFromJson, DriveFeedforwards
 from .trajectory import PathPlannerTrajectory, PathPlannerTrajectoryState
 from .config import RobotConfig
-from wpilib import getDeployDirectory
-from hal import report, tResourceType
+from wpilib import get_deploy_directory
+import hal
 import os
 import json
 
@@ -55,8 +55,8 @@ class PathConstraints:
         return PathConstraints(
             maxVel,
             maxAccel,
-            units.degreesToRadians(maxAngularVel),
-            units.degreesToRadians(maxAngularAccel),
+            units.degrees_to_radians(maxAngularVel),
+            units.degrees_to_radians(maxAngularAccel),
             nominalVoltage,
             unlimited)
 
@@ -98,7 +98,7 @@ class GoalEndState:
         vel = float(json_dict['velocity'])
         deg = float(json_dict['rotation'])
 
-        return GoalEndState(vel, Rotation2d.fromDegrees(deg))
+        return GoalEndState(vel, Rotation2d.from_degrees(deg))
 
     def __eq__(self, other):
         return (isinstance(other, GoalEndState)
@@ -123,7 +123,7 @@ class IdealStartingState:
         vel = float(json_dict['velocity'])
         deg = float(json_dict['rotation'])
 
-        return IdealStartingState(vel, Rotation2d.fromDegrees(deg))
+        return IdealStartingState(vel, Rotation2d.from_degrees(deg))
 
     def __eq__(self, other):
         return (isinstance(other, IdealStartingState)
@@ -177,7 +177,7 @@ class RotationTarget:
         pos = float(json_dict['waypointRelativePos'])
         deg = float(json_dict['rotationDegrees'])
 
-        return RotationTarget(pos, Rotation2d.fromDegrees(deg))
+        return RotationTarget(pos, Rotation2d.from_degrees(deg))
 
     def __eq__(self, other):
         return (isinstance(other, RotationTarget)
@@ -212,7 +212,7 @@ class PointTowardsZone:
         maxPos = float(json_dict['maxWaypointRelativePos'])
         deg = float(json_dict['rotationOffset'])
 
-        return PointTowardsZone(name, targetPos, minPos, maxPos, Rotation2d.fromDegrees(deg))
+        return PointTowardsZone(name, targetPos, minPos, maxPos, Rotation2d.from_degrees(deg))
 
     def flip(self) -> PointTowardsZone:
         """
@@ -428,7 +428,7 @@ class PathPlannerPath:
             self._precalcValues()
 
         PathPlannerPath._instances += 1
-        report(tResourceType.kResourceType_PathPlannerPath.value, PathPlannerPath._instances)
+        hal.report_usage("PathPlanner/PathPlannerPath", PathPlannerPath._instances, "")
 
     @staticmethod
     def fromPathPoints(path_points: List[PathPoint], constraints: PathConstraints,
@@ -458,7 +458,7 @@ class PathPlannerPath:
         if path_name in PathPlannerPath._pathCache:
             return PathPlannerPath._pathCache[path_name]
 
-        filePath = os.path.join(getDeployDirectory(), 'pathplanner', 'paths', path_name + '.path')
+        filePath = os.path.join(get_deploy_directory(), 'pathplanner', 'paths', path_name + '.path')
 
         with open(filePath, 'r') as f:
             pathJson = json.loads(f.read())
@@ -515,7 +515,7 @@ class PathPlannerPath:
 
     @staticmethod
     def _loadChoreoTrajectoryIntoCache(trajectory_name: str) -> None:
-        filePath = os.path.join(getDeployDirectory(), 'choreo', trajectory_name + '.traj')
+        filePath = os.path.join(get_deploy_directory(), 'choreo', trajectory_name + '.traj')
 
         with open(filePath, 'r') as f:
             fJson = json.loads(f.read())
@@ -558,13 +558,13 @@ class PathPlannerPath:
                 state.timeSeconds = time
                 state.linearVelocity = math.hypot(xVel, yVel)
                 state.pose = Pose2d(xPos, yPos, rotationRad)
-                state.fieldSpeeds = ChassisSpeeds(xVel, yVel, angularVelRps)
+                state.fieldSpeeds = ChassisVelocities(xVel, yVel, angularVelRps)
                 if abs(state.linearVelocity) > 1e-6:
                     state.heading = Rotation2d(state.fieldSpeeds.vx, state.fieldSpeeds.vy)
 
                 # The module forces are field relative, rotate them to be robot relative
                 for i in range(len(forcesX)):
-                    rotated = Translation2d(forcesX[i], forcesY[i]).rotateBy(-state.pose.rotation())
+                    rotated = Translation2d(forcesX[i], forcesY[i]).rotate_by(-state.pose.rotation())
                     forcesX[i] = rotated.x
                     forcesY[i] = rotated.y
 
@@ -772,7 +772,7 @@ class PathPlannerPath:
         heading = self.getInitialHeading()
 
         if self._reversed:
-            heading = Rotation2d.fromDegrees(inputModulus(heading.degrees() + 180, -180, 180))
+            heading = Rotation2d.from_degrees(input_modulus(heading.degrees() + 180, -180, 180))
 
         return Pose2d(startPos, heading)
 
@@ -799,7 +799,7 @@ class PathPlannerPath:
         """
         return self._isChoreoPath
 
-    def generateTrajectory(self, starting_speeds: ChassisSpeeds, starting_rotation: Rotation2d,
+    def generateTrajectory(self, starting_speeds: ChassisVelocities, starting_rotation: Rotation2d,
                            config: RobotConfig) -> PathPlannerTrajectory:
         """
         Generate a trajectory for this path.
@@ -848,7 +848,7 @@ class PathPlannerPath:
 
     @staticmethod
     def _mirrorTranslation(translation: Translation2d) -> Translation2d:
-        return Translation2d(translation.X(), FlippingUtil.fieldSizeY - translation.Y())
+        return Translation2d(translation.x, FlippingUtil.fieldSizeY - translation.y)
 
     def mirrorPath(self) -> PathPlannerPath:
         """
@@ -868,7 +868,7 @@ class PathPlannerPath:
                     timeSeconds=s.timeSeconds,
                     linearVelocity=s.linearVelocity,
                     pose=Pose2d(self._mirrorTranslation(s.pose.translation()), -s.pose.rotation()),
-                    fieldSpeeds=ChassisSpeeds(s.fieldSpeeds.vx, -s.fieldSpeeds.vy, -s.fieldSpeeds.omega),
+                    fieldSpeeds=ChassisVelocities(s.fieldSpeeds.vx, -s.fieldSpeeds.vy, -s.fieldSpeeds.omega),
                     feedforwards=DriveFeedforwards(
                         accelerationsMPS=[
                             s.feedforwards.accelerationsMPS[1], s.feedforwards.accelerationsMPS[0],
@@ -989,7 +989,7 @@ class PathPlannerPath:
             # The ideal starting state is known, generate the ideal trajectory
             heading = self.getInitialHeading()
             fieldSpeeds = Translation2d(self._idealStartingState.velocity, heading)
-            startingSpeeds = ChassisSpeeds.fromFieldRelativeSpeeds(fieldSpeeds.x, fieldSpeeds.y, 0.0, heading)
+            startingSpeeds = ChassisVelocities(fieldSpeeds.x, fieldSpeeds.y, 0.0).to_robot_relative(heading)
             self._idealTrajectory = self.generateTrajectory(startingSpeeds, self._idealStartingState.rotation,
                                                             robotConfig)
 

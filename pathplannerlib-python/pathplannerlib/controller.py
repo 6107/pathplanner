@@ -1,6 +1,6 @@
-from wpimath.geometry import Pose2d, Translation2d, Rotation2d
-from wpimath.kinematics import ChassisSpeeds
-from wpimath.controller import PIDController, LTVUnicycleController
+from wpimath import Pose2d, Translation2d, Rotation2d
+from wpimath import ChassisVelocities
+from wpimath import PIDController, LTVUnicycleController
 from .trajectory import PathPlannerTrajectoryState
 from typing import Callable, Union
 from .config import PIDConstants
@@ -9,7 +9,7 @@ import math
 
 class PathFollowingController:
     def calculateRobotRelativeSpeeds(self, current_pose: Pose2d,
-                                     target_state: PathPlannerTrajectoryState) -> ChassisSpeeds:
+                                     target_state: PathPlannerTrajectoryState) -> ChassisVelocities:
         """
         Calculates the next output of the path following controller
 
@@ -19,7 +19,7 @@ class PathFollowingController:
         """
         raise NotImplementedError
 
-    def reset(self, current_pose: Pose2d, current_speeds: ChassisSpeeds) -> None:
+    def reset(self, current_pose: Pose2d, current_speeds: ChassisVelocities) -> None:
         """
         Resets the controller based on the current state of the robot
 
@@ -89,7 +89,7 @@ class PPHolonomicDriveController(PathFollowingController):
         self._isEnabled = enabled
 
     def calculateRobotRelativeSpeeds(self, current_pose: Pose2d,
-                                     target_state: PathPlannerTrajectoryState) -> ChassisSpeeds:
+                                     target_state: PathPlannerTrajectoryState) -> ChassisVelocities:
         """
         Calculates the next output of the path following controller
 
@@ -103,10 +103,10 @@ class PPHolonomicDriveController(PathFollowingController):
         self._translationError = current_pose.translation() - target_state.pose.translation()
 
         if not self._isEnabled:
-            return ChassisSpeeds.fromFieldRelativeSpeeds(xFF, yFF, 0, current_pose.rotation())
+            return ChassisVelocities(xFF, yFF, 0).to_robot_relative(current_pose.rotation())
 
-        xFeedback = self._xController.calculate(current_pose.X(), target_state.pose.x)
-        yFeedback = self._yController.calculate(current_pose.Y(), target_state.pose.y)
+        xFeedback = self._xController.calculate(current_pose.x, target_state.pose.x)
+        yFeedback = self._yController.calculate(current_pose.y, target_state.pose.y)
 
         targetRotation = target_state.pose.rotation()
         if PPHolonomicDriveController._rotationTargetOverride is not None:
@@ -127,10 +127,9 @@ class PPHolonomicDriveController(PathFollowingController):
         if PPHolonomicDriveController._rotationFeedbackOverride is not None:
             rotationFeedback = PPHolonomicDriveController._rotationFeedbackOverride()
 
-        return ChassisSpeeds.fromFieldRelativeSpeeds(xFF + xFeedback, yFF + yFeedback, rotationFF + rotationFeedback,
-                                                     current_pose.rotation())
+        return ChassisVelocities(xFF + xFeedback, yFF + yFeedback, rotationFF + rotationFeedback).to_robot_relative(current_pose.rotation())
 
-    def reset(self, current_pose: Pose2d, current_speeds: ChassisSpeeds) -> None:
+    def reset(self, current_pose: Pose2d, current_speeds: ChassisVelocities) -> None:
         """
         Resets the controller based on the current state of the robot
 
@@ -282,7 +281,7 @@ class PPLTVController(PathFollowingController, LTVUnicycleController):
         super().__init__(*args, **kwargs)
 
     def calculateRobotRelativeSpeeds(self, current_pose: Pose2d,
-                                     target_state: PathPlannerTrajectoryState) -> ChassisSpeeds:
+                                     target_state: PathPlannerTrajectoryState) -> ChassisVelocities:
         """
         Calculates the next output of the path following controller
 
@@ -295,7 +294,7 @@ class PPLTVController(PathFollowingController, LTVUnicycleController):
         return self.calculate(current_pose, target_state.pose, target_state.linearVelocity,
                               target_state.fieldSpeeds.omega)
 
-    def reset(self, current_pose: Pose2d, current_speeds: ChassisSpeeds) -> None:
+    def reset(self, current_pose: Pose2d, current_speeds: ChassisVelocities) -> None:
         """
         Resets the controller based on the current state of the robot
 

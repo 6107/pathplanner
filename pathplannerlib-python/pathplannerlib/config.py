@@ -1,12 +1,11 @@
 from dataclasses import dataclass
 from typing import Union, List
-from wpimath.geometry import Translation2d, Rotation2d
-from wpimath.kinematics import DifferentialDriveKinematics, SwerveDrive4Kinematics, SwerveModuleState, ChassisSpeeds, \
-    DifferentialDriveWheelSpeeds
-from wpimath.system.plant import DCMotor
+from wpimath import Translation2d, Rotation2d
+from wpimath import DifferentialDriveKinematics, SwerveDrive4Kinematics, SwerveModuleVelocity, ChassisVelocities, DifferentialDriveWheelVelocities
+from wpimath import DCMotor
 import os
 import json
-from wpilib import getDeployDirectory
+from wpilib import get_deploy_directory
 import numpy as np
 from numpy.typing import NDArray
 
@@ -124,10 +123,10 @@ class RobotConfig:
         self._forceKinematics = np.zeros((self.numModules * 2, 3))
         for i in range(self.numModules):
             modPosReciprocal = Translation2d(1.0 / self.moduleLocations[i].norm(), self.moduleLocations[i].angle())
-            self._forceKinematics[i * 2] = [1.0, 0.0, -modPosReciprocal.Y()]
-            self._forceKinematics[i * 2 + 1] = [0.0, 1.0, modPosReciprocal.X()]
+            self._forceKinematics[i * 2] = [1.0, 0.0, -modPosReciprocal.y]
+            self._forceKinematics[i * 2 + 1] = [0.0, 1.0, modPosReciprocal.x]
 
-    def toSwerveModuleStates(self, speeds: ChassisSpeeds) -> List[SwerveModuleState]:
+    def to_swerve_module_velocities(self, speeds: ChassisVelocities) -> List[SwerveModuleVelocity]:
         """
         Convert robot-relative chassis speeds to a list of swerve module states. This will use
         differential kinematics for diff drive robots, then convert the wheel speeds to module states.
@@ -136,15 +135,15 @@ class RobotConfig:
         :return: List of swerve module states
         """
         if self.isHolonomic:
-            return self._swerveKinematics.toSwerveModuleStates(speeds)
+            return self._swerveKinematics.to_swerve_module_velocities(speeds)
         else:
-            wheelSpeeds = self._diffKinematics.toWheelSpeeds(speeds)
+            wheelSpeeds = self._diffKinematics.to_wheel_velocities(speeds)
             return [
-                SwerveModuleState(wheelSpeeds.left, Rotation2d()),
-                SwerveModuleState(wheelSpeeds.right, Rotation2d())
+                SwerveModuleVelocity(wheelSpeeds.left, Rotation2d()),
+                SwerveModuleVelocity(wheelSpeeds.right, Rotation2d())
             ]
 
-    def toChassisSpeeds(self, states: List[SwerveModuleState]) -> ChassisSpeeds:
+    def to_chassis_velocities(self, states: List[SwerveModuleVelocity]) -> ChassisVelocities:
         """
         Convert a list of swerve module states to robot-relative chassis speeds. This will use
         differential kinematics for diff drive robots.
@@ -153,14 +152,14 @@ class RobotConfig:
         :return: Robot-relative chassis speeds
         """
         if self.isHolonomic:
-            return self._swerveKinematics.toChassisSpeeds(states)
+            return self._swerveKinematics.to_chassis_velocities(states)
         else:
-            wheelSpeeds = DifferentialDriveWheelSpeeds(states[0].speed, states[1].speed)
-            return self._diffKinematics.toChassisSpeeds(wheelSpeeds)
+            wheelSpeeds = DifferentialDriveWheelVelocities(states[0].velocity, states[1].velocity)
+            return self._diffKinematics.to_chassis_velocities(wheelSpeeds)
 
-    def chassisForcesToWheelForceVectors(self, chassisForces: ChassisSpeeds) -> List[Translation2d]:
+    def chassisForcesToWheelForceVectors(self, chassisForces: ChassisVelocities) -> List[Translation2d]:
         """
-        Convert chassis forces (passed as ChassisSpeeds) to individual wheel force vectors
+        Convert chassis forces (passed as ChassisVelocities) to individual wheel force vectors
 
         :param chassisForces: The linear X/Y force and torque acting on the whole robot
         :return: List of individual wheel force vectors
@@ -187,7 +186,7 @@ class RobotConfig:
 
         :return: RobotConfig matching the robot settings in the GUI
         """
-        filePath = os.path.join(getDeployDirectory(), 'pathplanner', 'settings.json')
+        filePath = os.path.join(get_deploy_directory(), 'pathplanner', 'settings.json')
 
         with open(filePath, 'r') as f:
             settingsJson = json.loads(f.read())
@@ -205,21 +204,21 @@ class RobotConfig:
             numMotors = 1 if isHolonomic else 2
             gearbox = None
             if driveMotor == 'krakenX60':
-                gearbox = DCMotor.krakenX60(numMotors)
+                gearbox = DCMotor.kraken_x60(numMotors)
             elif driveMotor == 'krakenX60FOC':
-                gearbox = DCMotor.krakenX60FOC(numMotors)
+                gearbox = DCMotor.kraken_x60_foc(numMotors)
             elif driveMotor == 'falcon500':
                 gearbox = DCMotor.falcon500(numMotors)
             elif driveMotor == 'falcon500FOC':
-                gearbox = DCMotor.falcon500FOC(numMotors)
+                gearbox = DCMotor.falcon500_foc(numMotors)
             elif driveMotor == 'vortex':
-                gearbox = DCMotor.neoVortex(numMotors)
+                gearbox = DCMotor.neo_vortex(numMotors)
             elif driveMotor == 'NEO':
-                gearbox = DCMotor.NEO(numMotors)
+                gearbox = DCMotor.neo(numMotors)
             elif driveMotor == 'CIM':
-                gearbox = DCMotor.CIM(numMotors)
+                gearbox = DCMotor.cim(numMotors)
             elif driveMotor == 'miniCIM':
-                gearbox = DCMotor.miniCIM(numMotors)
+                gearbox = DCMotor.mini_cim(numMotors)
             else:
                 raise ValueError(f'Unknown motor type: {driveMotor}')
             gearbox = gearbox.withReduction(gearing)
