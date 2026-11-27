@@ -303,7 +303,7 @@ class SwerveSetpointGenerator:
             prev_setpoint.robot_relative_speeds.vy + min_s * dy,
             prev_setpoint.robot_relative_speeds.omega + min_s * dtheta
         )
-        ret_speeds.discretize(ret_speeds, dt)
+        ret_speeds = ret_speeds.discretize(dt)
 
         prev_vel_x = prev_setpoint.robot_relative_speeds.vx
         prev_vel_y = prev_setpoint.robot_relative_speeds.vy

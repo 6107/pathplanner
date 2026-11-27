@@ -17,14 +17,14 @@ class PIDConstants:
     PID constants used to create PID controllers
 
     Args:
-        kP (float): P
-        kI (float): I
-        kD (float): D
+        kp (float): P
+        ki (float): I
+        kd (float): D
         i_zone (float): Integral range
     """
-    kP: float = 0.0
-    kI: float = 0.0
-    kD: float = 0.0
+    kp: float = 0.0
+    ki: float = 0.0
+    kd: float = 0.0
     i_zone: float = 0.0
 
 

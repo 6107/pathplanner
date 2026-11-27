@@ -68,16 +68,16 @@ class PPHolonomicDriveController(PathFollowingController):
         :param rotation_constants: PID constants for the rotation controller
         :param period: Period of the control loop in seconds
         """
-        self._x_controller = PIDController(translation_constants.kP, translation_constants.kI, translation_constants.kD,
+        self._x_controller = PIDController(translation_constants.kp, translation_constants.ki, translation_constants.kd,
                                           period)
         self._x_controller.set_integrator_range(-translation_constants.i_zone, translation_constants.i_zone)
 
-        self._y_controller = PIDController(translation_constants.kP, translation_constants.kI, translation_constants.kD,
+        self._y_controller = PIDController(translation_constants.kp, translation_constants.ki, translation_constants.kd,
                                           period)
         self._y_controller.set_integrator_range(-translation_constants.i_zone, translation_constants.i_zone)
 
         # Temp rate limit of 0, will be changed in calculate
-        self._rotation_controller = PIDController(rotation_constants.kP, rotation_constants.kI, rotation_constants.kD,
+        self._rotation_controller = PIDController(rotation_constants.kp, rotation_constants.ki, rotation_constants.kd,
                                                  period)
         self._rotation_controller.set_integrator_range(-rotation_constants.i_zone, rotation_constants.i_zone)
         self._rotation_controller.enable_continuous_input(-math.pi, math.pi)
