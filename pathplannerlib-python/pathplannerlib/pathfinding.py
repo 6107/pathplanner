@@ -1,6 +1,6 @@
 from __future__ import annotations
 from .path import PathPlannerPath, PathConstraints, GoalEndState
-from wpimath.geometry import Translation2d
+from wpimath import Translation2d
 from typing import List, Tuple
 from .pathfinders import LocalADStar, Pathfinder
 

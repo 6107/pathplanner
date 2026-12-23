@@ -3,8 +3,9 @@ requires = ["setuptools", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "robotpy-pathplannerlib"
-version = "0.0.0"
+# name = "robotpy-pathplannerlib"
+name = "pathplannerlib"
+version = "2027.0.0.0a8"
 description = "Python implementation of PathPlannerLib"
 readme = "README.md"
 authors = [{ name = "mjansen4857", email = "mjansen4857@gmail.com" }]
@@ -13,17 +14,54 @@ classifiers = [
     "License :: OSI Approved :: MIT License",
     "Programming Language :: Python",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.15",
 ]
 keywords = ["pathplannerlib"]
 dependencies = [
-    "pyntcore >=2026.1.1",
-    "robotpy-wpimath >=2026.1.1",
-    "robotpy-commands-v2 >=2026.1.1",
-    "robotpy-wpiutil >=2026.1.1",
-    "robotpy-hal >=2026.1.1",
+    "wpilib >=2027.0.0a8",
+    "pyntcore >=2027.0.0a8",
+    "robotpy-wpimath >=2027.0.0a8",
+    "robotpy-commands-v2 >=2027.0.0a8",
+    "robotpy-wpiutil >=2027.0.0a8",
+    "robotpy-hal >=2027.0.0a8",
+    "robotpy-tunables >=2027.0.0a8",
     "numpy >=2.1.1",
 ]
-requires-python = ">=3.8"
+requires-python = ">=3.15"
+
+[dependency-groups]
+dev = [
+    "uv          >= 0.13.6",
+    "pytest      >= 9.0.3",
+    "pytest-cov  >= 6.0.0",
+    "pylint      >= 4.0.5",
+    "bandit      >= 1.9.4",     # Security check
+    "pip-audit   >= 2.10.1",    # Security checks
+    "ruff        >= 0.15.16",
+    "ty          >= 0.0.48",    # Type checking
+    "coverage    >= 7.14.1",
+]
+ignore = [
+    "E501", # line length is enforced by the formatter/line-length setting instead
+    "UP046"
+]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+
+[tool.ruff]
+line-length = 120
+target-version = "py314"
+extend-exclude = [
+    "dist",
+    "build",
+    ".venv",
+    ".venv-dev",
+    "*.egg-info",
+    "tests",
+    "example",
+]
 
 [project.urls]
 Homepage = "https://github.com/mjansen4857/pathplanner"
